@@ -1,14 +1,18 @@
 import axios from 'axios'
+import { useEffect,useState } from 'react'
 import '../component/header.css'
 import './HomePages.css'
 import {Header} from '../component/header'
-import {products} from '../../string-code/data/products'
 export function HomePages() {
-  //feathig or graping data from backed by useing axious
-  axios.get('http://localhost:3000/api/products')
+  const [products, setProducts] =useState([]);
+  useEffect(()=>{
+     //feathig or graping data from backed by useing axious
+     axios.get('http://localhost:3000/api/products')
     .then((Response)=>{
-       console.log(Response.data);
+         setProducts(Response.data);
     });
+  })
+ 
   
   return (
     <>

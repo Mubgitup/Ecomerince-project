@@ -5,19 +5,25 @@ import './HomePages.css'
 import {Header} from '../component/header'
 export function HomePages() {
   const [products, setProducts] =useState([]);
+  const [cart, setCart] =useState([]);
   useEffect(()=>{
      //feathig or graping data from backed by useing axious
      axios.get('http://localhost:3000/api/products')
     .then((Response)=>{
          setProducts(Response.data);
     });
-  })
+
+  axios.get('http://localhost:3000/api/cart-items')
+     .then((Response)=>{
+         setCart(Response.data);
+     })
+  },[]);
  
   
   return (
     <>
       <title>ecommerince-project</title>
-      <Header />
+      <Header cart={cart}/>
       <div className="home-page">
         <div className="products-grid">
          {products.map((products)=>{

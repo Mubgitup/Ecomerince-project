@@ -1,4 +1,4 @@
-import './header.css'
+import '../component/header.css'
 import '../index.css'
 import './TrackingPages.css'
 import { Link } from 'react-router'
@@ -10,16 +10,16 @@ export function TrackingOrders() {
             <div className="header">
                 <div className="left-section">
                     <Link to="/" className="header-link">
-                        <img className="logo" src="images/logo-white.png" />
-                        <img className="mobile-logo" src="images/mobile-logo-white.png" />
+                        <img className="logo" src="/images/logo-white.png" alt="Amazon style logo" />
+                        <img className="mobile-logo" src="/images/mobile-logo-white.png" alt="Mobile logo" />
                     </Link>
                 </div>
 
                 <div className="middle-section">
                     <input className="search-bar" type="text" placeholder="Search" />
 
-                    <button className="search-button">
-                        <img className="search-icon" src="images/icons/search-icon.png" />
+                    <button className="search-button" type="button">
+                        <img className="search-icon" src="/images/icons/search-icon.png" alt="Search" />
                     </button>
                 </div>
             </div>
@@ -42,7 +42,7 @@ export function TrackingOrders() {
                         Quantity: 1
                     </div>
 
-                    <img className="product-image" src="images/products/athletic-cotton-socks-6-pairs.jpg" />
+                    <img className="product-image" src="/images/products/athletic-cotton-socks-6-pairs.jpg" alt="Athletic cotton socks" />
 
                     <div className="progress-labels-container">
                         <div className="progress-label">Preparing</div>
@@ -51,7 +51,7 @@ export function TrackingOrders() {
                     </div>
 
                     <div className="progress-bar-container">
-                        <div className="progress-bar"></div>
+                        <div className="progress-bar" aria-label="Shipping progress"></div>
                     </div>
                 </div>
             </div>
@@ -62,7 +62,7 @@ export function TrackingOrders() {
                 </Link>
 
                 <Link className="cart-link header-link" to="/checkout">
-                    <img className="cart-icon" src="images/icons/cart-icon.png" />
+                    <img className="cart-icon" src="/images/icons/cart-icon.png" alt="Cart" />
                     <div className="cart-quantity">3</div>
                     <div className="cart-text">Cart</div>
                 </Link>
@@ -71,4 +71,5 @@ export function TrackingOrders() {
     )
 }
 
+export const TrackingOrder = TrackingOrders
 export const TrackigOrder = TrackingOrders;

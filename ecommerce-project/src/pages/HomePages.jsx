@@ -3,20 +3,15 @@ import { useEffect,useState } from 'react'
 import '../component/header.css'
 import './HomePages.css'
 import {Header} from '../component/header'
-export function HomePages() {
+export function HomePages({cart}) {
   const [products, setProducts] =useState([]);
-  const [cart, setCart] =useState([]);
-  useEffect(()=>{
+   useEffect(()=>{
      //feathig or graping data from backed by useing axious
      axios.get('/api/products')
     .then((Response)=>{
          setProducts(Response.data);
     });
 
-  axios.get('/api/cart-items')
-     .then((Response)=>{
-         setCart(Response.data);
-     })
   },[]);
  
   

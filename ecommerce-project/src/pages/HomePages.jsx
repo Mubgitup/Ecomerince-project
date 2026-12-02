@@ -5,27 +5,39 @@ import './HomePages.css'
 import {Header} from '../component/header'
 export function HomePages({cart}) {
   const [products, setProducts] =useState([]);
+   const [productsError, setProductsError] = useState('');
+
    useEffect(()=>{
-     //feathig or graping data from backed by useing axious
      axios.get('/api/products')
     .then((Response)=>{
+         if (!Array.isArray(Response.data)) {
+           throw new Error('The products API returned an invalid response.');
+         }
          setProducts(Response.data);
+         setProductsError('');
+    })
+    .catch((error)=>{
+      console.error('Failed to load products:', error);
+      setProductsError('Unable to load products. Make sure the backend is running, then refresh the page.');
     });
+
+      
 
   },[]);
  
   
   return (
     <>
-      <title>ecommerince-project</title>
+      <title>Ecommerce Project</title>
       <Header cart={cart}/>
       <div className="home-page">
+        {productsError && <p role="alert">{productsError}</p>}
         <div className="products-grid">
          {products.map((products)=>{
            return(
               <div key={products.id} className="product-container">
             <div className="product-image-container">
-              <img className="product-image" src={products.image} />
+              <img className="product-image" src={products.image} alt={products.name} />
             </div>
 
             <div className="product-name limit-text-to-2-lines">
@@ -37,7 +49,7 @@ export function HomePages({cart}) {
               <div className="product-rating-count link-primary">{products.rating.count}</div>
             </div>
 
-            <div className="product-price">$${(products.priceCents/100).toFixed(2)}</div>
+            <div className="product-price">${(products.priceCents/100).toFixed(2)}</div>
 
             <div className="product-quantity-container">
               <select>

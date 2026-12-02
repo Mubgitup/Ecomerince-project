@@ -8,7 +8,7 @@ import { TrackingOrders } from './pages/TracksPage'
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePages />} />
+      <Route path="/" element={<HomePages cart={[]} />} />
       <Route path="/checkout" element={<Checkout />} />
       <Route path="/orders" element={<Orders />} />
       <Route path="/tracking" element={<TrackingOrders />} />
@@ -16,4 +16,4 @@ function App() {
   )
 }
 
-export default App
+export default App;

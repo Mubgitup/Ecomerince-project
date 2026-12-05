@@ -1,226 +1,274 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import './checkout-header.css'
-import'./checkout.css'
-import { Header } from '../component/header'
- 
-export function Checkout(){
-    return(
-        <>
-           <title>Checkout</title>
-           <Header />
-           <div className="checkout-header">
-            <div className="header-content">
-                <div className="checkout-header-left-section">
-                <a href="/">
-                    <img className="logo" src="images/logo.png" />
-                    <img className="mobile-logo" src="images/mobile-logo.png" />
-                </a>
-                </div>
+import './checkout.css'
+import { useCart } from '../context/CartContext'
+import { getDeliveryOptions, getPaymentSummary, createOrder } from '../api.js'
 
-                <div className="checkout-header-middle-section">
-                Checkout (<a className="return-to-home-link"
-                    href="/">3 items</a>)
-                </div>
+function formatPrice(priceCents) {
+  return `$${(priceCents / 100).toFixed(2)}`
+}
 
-                <div className="checkout-header-right-section">
-                <img src="images/icons/checkout-lock-icon.png" />
-                </div>
-            </div>
-            </div>
+function formatDeliveryDate(timeMs) {
+  return new Date(timeMs).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric'
+  })
+}
 
-            <div className="checkout-page">
-            <div className="page-title">Review your order</div>
+export function Checkout() {
+  const { cartItems, totalQuantity, loading: cartLoading, error: cartError, updateCartItem, deleteCartItem, loadCart } = useCart()
+  const [deliveryOptions, setDeliveryOptions] = useState([])
+  const [paymentSummary, setPaymentSummary] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [placingOrder, setPlacingOrder] = useState(false)
+  const navigate = useNavigate()
 
-            <div className="checkout-grid">
-                <div className="order-summary">
-                
-                <div className="cart-item-container">
-                    <div className="delivery-date">
-                    Delivery date: Tuesday, June 21
-                    </div>
+  useEffect(() => {
+    let ignore = false
 
-                    <div className="cart-item-details-grid">
-                    <img className="product-image"
-                        src="images/products/athletic-cotton-socks-6-pairs.jpg" />
+    async function loadCheckoutData() {
+      setLoading(true)
+      try {
+        const [options, summary] = await Promise.all([
+          getDeliveryOptions('estimatedDeliveryTime'),
+          getPaymentSummary()
+        ])
+        if (!ignore) {
+          setDeliveryOptions(Array.isArray(options) ? options : [])
+          setPaymentSummary(summary)
+          setError('')
+        }
+      } catch (err) {
+        console.error('Failed to load checkout data:', err)
+        if (!ignore) {
+          setError('Unable to load checkout data. Make sure the backend is running, then refresh the page.')
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadCheckoutData()
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  useEffect(() => {
+    async function refreshSummary() {
+      try {
+        const summary = await getPaymentSummary()
+        setPaymentSummary(summary)
+      } catch (err) {
+        console.error('Failed to refresh payment summary:', err)
+      }
+    }
+    refreshSummary()
+  }, [cartItems])
+
+  async function handleQuantityChange(productId, quantity) {
+    await updateCartItem(productId, { quantity: Number(quantity) })
+  }
+
+  async function handleDeliveryOptionChange(productId, deliveryOptionId) {
+    await updateCartItem(productId, { deliveryOptionId })
+  }
+
+  async function handleDeleteItem(productId) {
+    await deleteCartItem(productId)
+  }
+
+  async function handlePlaceOrder() {
+    if (placingOrder) {
+      return
+    }
+    setPlacingOrder(true)
+    try {
+      await createOrder()
+      await loadCart()
+      setPaymentSummary(null)
+      navigate('/orders')
+    } catch (err) {
+      console.error('Failed to place order:', err)
+      setError('Failed to place your order. Please try again.')
+    } finally {
+      setPlacingOrder(false)
+    }
+  }
+
+  const count = paymentSummary ? paymentSummary.totalItems : totalQuantity
+
+  return (
+    <>
+      <title>Checkout</title>
+      <div className="checkout-header">
+        <div className="header-content">
+          <div className="checkout-header-left-section">
+            <Link to="/">
+              <img className="logo" src="/images/logo.png" alt="Logo" />
+              <img className="mobile-logo" src="/images/mobile-logo.png" alt="Mobile Logo" />
+            </Link>
+          </div>
+
+          <div className="checkout-header-middle-section">
+            Checkout (<Link className="return-to-home-link" to="/">{count} item{count === 1 ? '' : 's'}</Link>)
+          </div>
+
+          <div className="checkout-header-right-section">
+            <img src="/images/icons/checkout-lock-icon.png" alt="Secure checkout" />
+          </div>
+        </div>
+      </div>
+
+      <div className="checkout-page">
+        <div className="page-title">Review your order</div>
+
+        {(error || cartError) && (
+          <p className="checkout-status-message" role="alert">
+            {error || cartError}
+          </p>
+        )}
+
+        {(loading || cartLoading) && !error && <p className="checkout-status-message">Loading your cart...</p>}
+
+        {!loading && !cartLoading && !error && cartItems.length === 0 && (
+          <div className="checkout-status-message">
+            <p>Your cart is empty.</p>
+            <Link to="/" className="button-primary checkout-empty-cart-button">
+              View products
+            </Link>
+          </div>
+        )}
+
+        <div className="checkout-grid">
+          <div className="order-summary">
+            {cartItems.map((cartItem) => {
+              const product = cartItem.product
+              if (!product) {
+                return null
+              }
+
+              const selectedOption = deliveryOptions.find(
+                (option) => option.id === cartItem.deliveryOptionId
+              )
+
+              return (
+                <div key={cartItem.productId} className="cart-item-container">
+                  <div className="delivery-date">
+                    Delivery date: {selectedOption ? formatDeliveryDate(selectedOption.estimatedDeliveryTimeMs) : ''}
+                  </div>
+
+                  <div className="cart-item-details-grid">
+                    <img className="product-image" src={product.image} alt={product.name} />
 
                     <div className="cart-item-details">
-                        <div className="product-name">
-                        Black and Gray Athletic Cotton Socks - 6 Pairs
-                        </div>
-                        <div className="product-price">
-                        $10.90
-                        </div>
-                        <div className="product-quantity">
+                      <div className="product-name">{product.name}</div>
+                      <div className="product-price">{formatPrice(product.priceCents)}</div>
+                      <div className="product-quantity">
                         <span>
-                            Quantity: <span className="quantity-label">2</span>
+                          Quantity:{' '}
+                          <select
+                            className="quantity-label"
+                            value={cartItem.quantity}
+                            onChange={(event) => handleQuantityChange(cartItem.productId, event.target.value)}
+                            aria-label={`Quantity for ${product.name}`}
+                          >
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </select>
                         </span>
-                        <span className="update-quantity-link link-primary">
-                            Update
+                        <span
+                          className="update-quantity-link link-primary"
+                          onClick={() => handleQuantityChange(cartItem.productId, cartItem.quantity)}
+                        >
+                          Update
                         </span>
-                        <span className="delete-quantity-link link-primary">
-                            Delete
+                        <span
+                          className="delete-quantity-link link-primary"
+                          onClick={() => handleDeleteItem(cartItem.productId)}
+                        >
+                          Delete
                         </span>
-                        </div>
+                      </div>
                     </div>
 
                     <div className="delivery-options">
-                        <div className="delivery-options-title">
-                        Choose a delivery option:
-                        </div>
-                        <div className="delivery-option">
-                        <input type="radio" checked
+                      <div className="delivery-options-title">Choose a delivery option:</div>
+                      {deliveryOptions.map((option) => (
+                        <div key={option.id} className="delivery-option">
+                          <input
+                            type="radio"
+                            checked={option.id === cartItem.deliveryOptionId}
+                            onChange={() => handleDeliveryOptionChange(cartItem.productId, option.id)}
                             className="delivery-option-input"
-                            name="delivery-option-1" />
-                        <div>
+                            name={`delivery-option-${cartItem.productId}`}
+                          />
+                          <div>
                             <div className="delivery-option-date">
-                            Tuesday, June 21
+                              {formatDeliveryDate(option.estimatedDeliveryTimeMs)}
                             </div>
                             <div className="delivery-option-price">
-                            FREE Shipping
+                              {option.priceCents === 0 ? 'FREE Shipping' : `${formatPrice(option.priceCents)} - Shipping`}
                             </div>
+                          </div>
                         </div>
-                        </div>
-                        <div className="delivery-option">
-                        <input type="radio"
-                            className="delivery-option-input"
-                            name="delivery-option-1" />
-                        <div>
-                            <div className="delivery-option-date">
-                            Wednesday, June 15
-                            </div>
-                            <div className="delivery-option-price">
-                            $4.99 - Shipping
-                            </div>
-                        </div>
-                        </div>
-                        <div className="delivery-option">
-                        <input type="radio"
-                            className="delivery-option-input"
-                            name="delivery-option-1" />
-                        <div>
-                            <div className="delivery-option-date">
-                            Monday, June 13
-                            </div>
-                            <div className="delivery-option-price">
-                            $9.99 - Shipping
-                            </div>
-                        </div>
-                        </div>
+                      ))}
                     </div>
-                    </div>
+                  </div>
                 </div>
+              )
+            })}
+          </div>
 
-                <div className="cart-item-container">
-                    <div className="delivery-date">
-                    Delivery date: Wednesday, June 15
-                    </div>
+          {paymentSummary && (
+            <div className="payment-summary">
+              <div className="payment-summary-title">Payment Summary</div>
 
-                    <div className="cart-item-details-grid">
-                    <img className="product-image"
-                        src="images/products/intermediate-composite-basketball.jpg" />
+              <div className="payment-summary-row">
+                <div>Items ({paymentSummary.totalItems}):</div>
+                <div className="payment-summary-money">{formatPrice(paymentSummary.productCostCents)}</div>
+              </div>
 
-                    <div className="cart-item-details">
-                        <div className="product-name">
-                        Intermediate Size Basketball
-                        </div>
-                        <div className="product-price">
-                        $20.95
-                        </div>
-                        <div className="product-quantity">
-                        <span>
-                            Quantity: <span className="quantity-label">1</span>
-                        </span>
-                        <span className="update-quantity-link link-primary">
-                            Update
-                        </span>
-                        <span className="delete-quantity-link link-primary">
-                            Delete
-                        </span>
-                        </div>
-                    </div>
+              <div className="payment-summary-row">
+                <div>Shipping &amp; handling:</div>
+                <div className="payment-summary-money">{formatPrice(paymentSummary.shippingCostCents)}</div>
+              </div>
 
-                    <div className="delivery-options">
-                        <div className="delivery-options-title">
-                        Choose a delivery option:
-                        </div>
+              <div className="payment-summary-row subtotal-row">
+                <div>Total before tax:</div>
+                <div className="payment-summary-money">{formatPrice(paymentSummary.totalCostBeforeTaxCents)}</div>
+              </div>
 
-                        <div className="delivery-option">
-                        <input type="radio" className="delivery-option-input"
-                            name="delivery-option-2" />
-                        <div>
-                            <div className="delivery-option-date">
-                            Tuesday, June 21
-                            </div>
-                            <div className="delivery-option-price">
-                            FREE Shipping
-                            </div>
-                        </div>
-                        </div>
-                        <div className="delivery-option">
-                        <input type="radio" checked className="delivery-option-input"
-                            name="delivery-option-2" />
-                        <div>
-                            <div className="delivery-option-date">
-                            Wednesday, June 15
-                            </div>
-                            <div className="delivery-option-price">
-                            $4.99 - Shipping
-                            </div>
-                        </div>
-                        </div>
-                        <div className="delivery-option">
-                        <input type="radio" className="delivery-option-input"
-                            name="delivery-option-2" />
-                        <div>
-                            <div className="delivery-option-date">
-                            Monday, June 13
-                            </div>
-                            <div className="delivery-option-price">
-                            $9.99 - Shipping
-                            </div>
-                        </div>
-                        </div>
-                    </div>
-                    </div>
-                </div>
-                </div>
+              <div className="payment-summary-row">
+                <div>Estimated tax (10%):</div>
+                <div className="payment-summary-money">{formatPrice(paymentSummary.taxCents)}</div>
+              </div>
 
-                <div className="payment-summary">
-                    <div className="payment-summary-title">
-                    Payment Summary
-                    </div>
+              <div className="payment-summary-row total-row">
+                <div>Order total:</div>
+                <div className="payment-summary-money">{formatPrice(paymentSummary.totalCostCents)}</div>
+              </div>
 
-                    <div className="payment-summary-row">
-                    <div>Items (3):</div>
-                    <div className="payment-summary-money">$42.75</div>
-                    </div>
-
-                    <div className="payment-summary-row">
-                    <div>Shipping &amp; handling:</div>
-                    <div className="payment-summary-money">$4.99</div>
-                    </div>
-
-                    <div className="payment-summary-row subtotal-row">
-                    <div>Total before tax:</div>
-                    <div className="payment-summary-money">$47.74</div>
-                    </div>
-
-                    <div className="payment-summary-row">
-                    <div>Estimated tax (10%):</div>
-                    <div className="payment-summary-money">$4.77</div>
-                    </div>
-
-                    <div className="payment-summary-row total-row">
-                    <div>Order total:</div>
-                    <div className="payment-summary-money">$52.51</div>
-                    </div>
-
-                    <button className="place-order-button button-primary">
-                    Place your order
-                    </button>
-                </div>
+              <button
+                className="place-order-button button-primary"
+                type="button"
+                disabled={placingOrder || cartItems.length === 0}
+                onClick={handlePlaceOrder}
+              >
+                {placingOrder ? 'Placing order...' : 'Place your order'}
+              </button>
             </div>
-            </div>
-        
-        </>
-    )
+          )}
+        </div>
+      </div>
+    </>
+  )
 }

@@ -1,13 +1,21 @@
+import { useEffect, useState } from 'react'
 import './header.css'
 import { Link } from 'react-router'
+import { useCart } from '../context/CartContext'
 
-export function Header({ cart = [] }) {
-  let  totalQuantity=0;
+export function Header({ onSearch, searchTerm = '' }) {
+  const { totalQuantity } = useCart()
+  const [draftSearchTerm, setDraftSearchTerm] = useState(searchTerm)
 
-  cart.forEach( (cartItem) => {
-    totalQuantity += cartItem.quantity; 
-    
-  });
+  useEffect(() => {
+    setDraftSearchTerm(searchTerm)
+  }, [searchTerm])
+
+  function handleSearchSubmit() {
+    if (onSearch) {
+      onSearch(draftSearchTerm.trim())
+    }
+  }
 
   return (
     <>
@@ -19,13 +27,25 @@ export function Header({ cart = [] }) {
           </Link>
         </div>
 
-        <div className="middle-section">
-          <input className="search-bar" type="text" placeholder="Search" />
+        <form
+          className="middle-section"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSearchSubmit();
+          }}
+        >
+          <input
+            className="search-bar"
+            type="text"
+            placeholder="Search"
+            value={draftSearchTerm}
+            onChange={(event) => setDraftSearchTerm(event.target.value)}
+          />
 
-          <button className="search-button" type="button">
+          <button className="search-button" type="submit">
             <img className="search-icon" src="/images/icons/search-icon.png" alt="Search" />
           </button>
-        </div>
+        </form>
 
         <div className="right-section">
           <Link className="orders-link header-link" to="/orders">

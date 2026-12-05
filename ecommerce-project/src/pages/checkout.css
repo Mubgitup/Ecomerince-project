@@ -209,3 +209,25 @@
   margin-top: 20px;
   margin-bottom: 19px;
 }
+.checkout-page .quantity-label {
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 1px solid rgb(200, 200, 200);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.checkout-page .checkout-status-message {
+  margin: 0 0 18px 0;
+  font-size: 17px;
+  color: rgb(80, 80, 80);
+}
+
+.checkout-page .checkout-empty-cart-button {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+}

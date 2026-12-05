@@ -218,3 +218,16 @@
     padding: 12px;
   }
 }
+.orders-page .orders-status-message {
+  margin: 20px 0;
+  font-size: 17px;
+  color: rgb(80, 80, 80);
+}
+
+.orders-page .orders-empty-cart-button {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+}

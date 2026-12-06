@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import './checkout-header.css'
-import './checkout.css'
-import { useCart } from '../context/CartContext'
-import { getDeliveryOptions, getPaymentSummary, createOrder } from '../api.js'
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import './checkout-header.css';
+import './checkout.css';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { getDeliveryOptions, getPaymentSummary, createOrder, getErrorMessage } from '../api.js';
 
 function formatPrice(priceCents) {
-  return `$${(priceCents / 100).toFixed(2)}`
+  return `$${(priceCents / 100).toFixed(2)}`;
 }
 
 function formatDeliveryDate(timeMs) {
@@ -14,94 +15,140 @@ function formatDeliveryDate(timeMs) {
     weekday: 'long',
     month: 'long',
     day: 'numeric'
-  })
+  });
 }
 
 export function Checkout() {
-  const { cartItems, totalQuantity, loading: cartLoading, error: cartError, updateCartItem, deleteCartItem, loadCart } = useCart()
-  const [deliveryOptions, setDeliveryOptions] = useState([])
-  const [paymentSummary, setPaymentSummary] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [placingOrder, setPlacingOrder] = useState(false)
-  const navigate = useNavigate()
+  const { cartItems, totalQuantity, loading: cartLoading, error: cartError, updateCartItem, deleteCartItem, loadCart } = useCart();
+  const { user, isAuthenticated } = useAuth();
+  const [deliveryOptions, setDeliveryOptions] = useState([]);
+  const [paymentSummary, setPaymentSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
+
+  const [deliveryName, setDeliveryName] = useState('');
+  const [deliveryPhone, setDeliveryPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+
+  const navigate = useNavigate();
 
   useEffect(() => {
-    let ignore = false
+    if (user) {
+      setDeliveryName((prev) => prev || user.fullName || '');
+      setDeliveryPhone((prev) => prev || user.phone || '');
+      setDeliveryAddress((prev) => prev || user.shippingAddress || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    let ignore = false;
 
     async function loadCheckoutData() {
-      setLoading(true)
+      setLoading(true);
       try {
         const [options, summary] = await Promise.all([
           getDeliveryOptions('estimatedDeliveryTime'),
           getPaymentSummary()
-        ])
+        ]);
         if (!ignore) {
-          setDeliveryOptions(Array.isArray(options) ? options : [])
-          setPaymentSummary(summary)
-          setError('')
+          setDeliveryOptions(Array.isArray(options) ? options : []);
+          setPaymentSummary(summary);
+          setError('');
         }
       } catch (err) {
-        console.error('Failed to load checkout data:', err)
+        console.error('Failed to load checkout data:', err);
         if (!ignore) {
-          setError('Unable to load checkout data. Make sure the backend is running, then refresh the page.')
+          setError('Unable to load checkout data. Make sure the backend is running, then refresh the page.');
         }
       } finally {
         if (!ignore) {
-          setLoading(false)
+          setLoading(false);
         }
       }
     }
 
-    loadCheckoutData()
+    loadCheckoutData();
     return () => {
-      ignore = true
-    }
-  }, [])
+      ignore = true;
+    };
+  }, []);
 
   useEffect(() => {
     async function refreshSummary() {
       try {
-        const summary = await getPaymentSummary()
-        setPaymentSummary(summary)
+        const summary = await getPaymentSummary();
+        setPaymentSummary(summary);
       } catch (err) {
-        console.error('Failed to refresh payment summary:', err)
+        console.error('Failed to refresh payment summary:', err);
       }
     }
-    refreshSummary()
-  }, [cartItems])
+    refreshSummary();
+  }, [cartItems]);
 
   async function handleQuantityChange(productId, quantity) {
-    await updateCartItem(productId, { quantity: Number(quantity) })
+    setError('');
+    const result = await updateCartItem(productId, { quantity: Number(quantity) });
+    if (!result?.ok && result?.error) {
+      setError(result.error);
+    }
   }
 
   async function handleDeliveryOptionChange(productId, deliveryOptionId) {
-    await updateCartItem(productId, { deliveryOptionId })
+    setError('');
+    const result = await updateCartItem(productId, { deliveryOptionId });
+    if (!result?.ok && result?.error) {
+      setError(result.error);
+    }
   }
 
   async function handleDeleteItem(productId) {
-    await deleteCartItem(productId)
+    setError('');
+    await deleteCartItem(productId);
   }
 
   async function handlePlaceOrder() {
     if (placingOrder) {
-      return
+      return;
     }
-    setPlacingOrder(true)
+
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: '/checkout' } });
+      return;
+    }
+
+    if (deliveryName.trim().length < 2) {
+      setError('Please enter a delivery recipient name.');
+      return;
+    }
+
+    if (deliveryAddress.trim().length < 5) {
+      setError('Please enter your delivery street address.');
+      return;
+    }
+
+    setError('');
+    setPlacingOrder(true);
     try {
-      await createOrder()
-      await loadCart()
-      setPaymentSummary(null)
-      navigate('/orders')
+      await createOrder({
+        deliveryName: deliveryName.trim(),
+        deliveryPhone: deliveryPhone.trim(),
+        deliveryAddress: deliveryAddress.trim(),
+        deliveryNotes: deliveryNotes.trim()
+      });
+      await loadCart();
+      setPaymentSummary(null);
+      navigate('/orders');
     } catch (err) {
-      console.error('Failed to place order:', err)
-      setError('Failed to place your order. Please try again.')
+      console.error('Failed to place order:', err);
+      setError(getErrorMessage(err, 'Failed to place your order. Please try again.'));
     } finally {
-      setPlacingOrder(false)
+      setPlacingOrder(false);
     }
   }
 
-  const count = paymentSummary ? paymentSummary.totalItems : totalQuantity
+  const count = paymentSummary ? paymentSummary.totalItems : totalQuantity;
 
   return (
     <>
@@ -129,14 +176,14 @@ export function Checkout() {
         <div className="page-title">Review your order</div>
 
         {(error || cartError) && (
-          <p className="checkout-status-message" role="alert">
+          <p className="checkout-status-message checkout-error-banner" role="alert">
             {error || cartError}
           </p>
         )}
 
         {(loading || cartLoading) && !error && <p className="checkout-status-message">Loading your cart...</p>}
 
-        {!loading && !cartLoading && !error && cartItems.length === 0 && (
+        {!loading && !cartLoading && cartItems.length === 0 && (
           <div className="checkout-status-message">
             <p>Your cart is empty.</p>
             <Link to="/" className="button-primary checkout-empty-cart-button">
@@ -148,14 +195,14 @@ export function Checkout() {
         <div className="checkout-grid">
           <div className="order-summary">
             {cartItems.map((cartItem) => {
-              const product = cartItem.product
+              const product = cartItem.product;
               if (!product) {
-                return null
+                return null;
               }
 
               const selectedOption = deliveryOptions.find(
                 (option) => option.id === cartItem.deliveryOptionId
-              )
+              );
 
               return (
                 <div key={cartItem.productId} className="cart-item-container">
@@ -164,7 +211,11 @@ export function Checkout() {
                   </div>
 
                   <div className="cart-item-details-grid">
-                    <img className="product-image" src={product.image} alt={product.name} />
+                    <img
+                      className="product-image"
+                      src={`/${String(product.image || '').replace(/^\//, '')}`}
+                      alt={product.name}
+                    />
 
                     <div className="cart-item-details">
                       <div className="product-name">{product.name}</div>
@@ -224,8 +275,62 @@ export function Checkout() {
                     </div>
                   </div>
                 </div>
-              )
+              );
             })}
+
+            {cartItems.length > 0 && (
+              <div className="cart-item-container checkout-delivery-card">
+                <div className="checkout-delivery-title">Delivery Information</div>
+                {isAuthenticated ? (
+                  <div className="checkout-delivery-fields">
+                    <div className="checkout-field">
+                      <label htmlFor="chk-name">Recipient Name</label>
+                      <input
+                        id="chk-name"
+                        type="text"
+                        value={deliveryName}
+                        onChange={(e) => setDeliveryName(e.target.value)}
+                        placeholder="Full name"
+                      />
+                    </div>
+                    <div className="checkout-field">
+                      <label htmlFor="chk-phone">Phone Number</label>
+                      <input
+                        id="chk-phone"
+                        type="tel"
+                        value={deliveryPhone}
+                        onChange={(e) => setDeliveryPhone(e.target.value)}
+                        placeholder="+1 555 123 4567"
+                      />
+                    </div>
+                    <div className="checkout-field checkout-field-full">
+                      <label htmlFor="chk-address">Delivery Address</label>
+                      <input
+                        id="chk-address"
+                        type="text"
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Street address, city, postal code"
+                      />
+                    </div>
+                    <div className="checkout-field checkout-field-full">
+                      <label htmlFor="chk-notes">Delivery Notes (optional)</label>
+                      <input
+                        id="chk-notes"
+                        type="text"
+                        value={deliveryNotes}
+                        onChange={(e) => setDeliveryNotes(e.target.value)}
+                        placeholder="Gate code, drop-off instructions"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="checkout-signin-note">
+                    Sign in or create an account to save your delivery details and place your order. Your cart items will be preserved automatically.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {paymentSummary && (
@@ -263,12 +368,16 @@ export function Checkout() {
                 disabled={placingOrder || cartItems.length === 0}
                 onClick={handlePlaceOrder}
               >
-                {placingOrder ? 'Placing order...' : 'Place your order'}
+                {!isAuthenticated
+                  ? 'Sign in to place your order'
+                  : placingOrder
+                    ? 'Placing order...'
+                    : 'Place your order'}
               </button>
             </div>
           )}
         </div>
       </div>
     </>
-  )
+  );
 }

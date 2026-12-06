@@ -1,9 +1,9 @@
 import { DataTypes } from 'sequelize';
-import { sequelize } from './index.js';
+import { sequelize } from './db.js';
 
 export const DeliveryOption = sequelize.define('DeliveryOption', {
   id: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(50),
     primaryKey: true
   },
   deliveryDays: {
@@ -19,7 +19,7 @@ export const DeliveryOption = sequelize.define('DeliveryOption', {
   },
   updatedAt: {
     type: DataTypes.DATE(3)
-  },
+  }
 }, {
   defaultScope: {
     order: [['createdAt', 'ASC']]

@@ -1,5 +1,5 @@
 import { DataTypes } from 'sequelize';
-import { sequelize } from './index.js';
+import { sequelize } from './db.js';
 
 export const Product = sequelize.define('Product', {
   id: {
@@ -8,29 +8,72 @@ export const Product = sequelize.define('Product', {
     primaryKey: true
   },
   image: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(255),
     allowNull: false
   },
   name: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(255),
     allowNull: false
+  },
+  description: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+    defaultValue: ''
   },
   rating: {
     type: DataTypes.JSON,
-    allowNull: false
+    allowNull: false,
+    defaultValue: { stars: 4.5, count: 0 }
   },
   priceCents: {
     type: DataTypes.INTEGER,
-    allowNull: false
+    allowNull: false,
+    validate: {
+      min: 0
+    }
+  },
+  stockQuantity: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 100,
+    validate: {
+      min: 0
+    }
+  },
+  lowStockThreshold: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 10,
+    validate: {
+      min: 0
+    }
+  },
+  isActive: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true
+  },
+  categoryId: {
+    type: DataTypes.UUID,
+    allowNull: true
   },
   keywords: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(500),
     allowNull: false,
+    defaultValue: '',
     get() {
-      return this.getDataValue('keywords').split(',');
+      const raw = this.getDataValue('keywords');
+      if (!raw) return [];
+      return raw.split(',').map((k) => k.trim()).filter(Boolean);
     },
     set(val) {
-      this.setDataValue('keywords', val.join(','));
+      if (Array.isArray(val)) {
+        this.setDataValue('keywords', val.map((k) => String(k).trim()).filter(Boolean).join(','));
+      } else if (typeof val === 'string') {
+        this.setDataValue('keywords', val.split(',').map((k) => k.trim()).filter(Boolean).join(','));
+      } else {
+        this.setDataValue('keywords', '');
+      }
     }
   },
   createdAt: {
@@ -38,7 +81,7 @@ export const Product = sequelize.define('Product', {
   },
   updatedAt: {
     type: DataTypes.DATE(3)
-  },
+  }
 }, {
   defaultScope: {
     order: [['createdAt', 'ASC']]

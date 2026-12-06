@@ -1,34 +1,45 @@
 import { DataTypes } from 'sequelize';
-import { sequelize } from './index.js';
+import { sequelize } from './db.js';
 
 export const CartItem = sequelize.define('CartItem', {
+  id: {
+    type: DataTypes.INTEGER,
+    autoIncrement: true,
+    primaryKey: true
+  },
+  cartId: {
+    type: DataTypes.UUID,
+    allowNull: false
+  },
   productId: {
     type: DataTypes.UUID,
-    allowNull: false,
-    references: {
-      model: 'Products',
-      key: 'id'
-    }
+    allowNull: false
   },
   quantity: {
     type: DataTypes.INTEGER,
-    allowNull: false
+    allowNull: false,
+    validate: {
+      min: 1
+    }
   },
   deliveryOptionId: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(50),
     allowNull: false,
-    references: {
-      model: 'DeliveryOptions',
-      key: 'id'
-    }
+    defaultValue: '1'
   },
   createdAt: {
     type: DataTypes.DATE(3)
   },
   updatedAt: {
     type: DataTypes.DATE(3)
-  },
+  }
 }, {
+  indexes: [
+    {
+      unique: true,
+      fields: ['cartId', 'productId']
+    }
+  ],
   defaultScope: {
     order: [['createdAt', 'ASC']]
   }

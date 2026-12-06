@@ -1,51 +1,20 @@
 import express from 'express';
-import { sequelize } from '../models/index.js';
-import { Product } from '../models/Product.js';
-import { DeliveryOption } from '../models/DeliveryOption.js';
-import { CartItem } from '../models/CartItem.js';
-import { Order } from '../models/Order.js';
-import { defaultProducts } from '../defaultData/defaultProducts.js';
-import { defaultDeliveryOptions } from '../defaultData/defaultDeliveryOptions.js';
-import { defaultCart } from '../defaultData/defaultCart.js';
-import { defaultOrders } from '../defaultData/defaultOrders.js';
+import { env } from '../config/env.js';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.post('/', async (req, res) => {
-  await sequelize.sync({ force: true });
+// Disabled by default so destructive database resets can never happen accidentally.
+router.post('/', requireAdmin, async (req, res) => {
+  if (!env.allowPublicResetRoute) {
+    return res.status(403).json({
+      error: 'Database reset endpoint is disabled for data safety.'
+    });
+  }
 
-  const timestamp = Date.now();
-
-  const productsWithTimestamps = defaultProducts.map((product, index) => ({
-    ...product,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  const deliveryOptionsWithTimestamps = defaultDeliveryOptions.map((option, index) => ({
-    ...option,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  const cartItemsWithTimestamps = defaultCart.map((item, index) => ({
-    ...item,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  const ordersWithTimestamps = defaultOrders.map((order, index) => ({
-    ...order,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  await Product.bulkCreate(productsWithTimestamps);
-  await DeliveryOption.bulkCreate(deliveryOptionsWithTimestamps);
-  await CartItem.bulkCreate(cartItemsWithTimestamps);
-  await Order.bulkCreate(ordersWithTimestamps);
-
-  res.status(204).send();
+  return res.status(403).json({
+    error: 'Use safe database migrations (npm run db:migrate) instead of resetting tables.'
+  });
 });
 
 export default router;

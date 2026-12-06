@@ -174,3 +174,141 @@
 .home-page .clear-search-button:hover {
   background-color: rgb(245, 245, 245);
 }
+
+.home-page .product-card-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.home-page .product-card-link:hover {
+  color: rgb(0, 150, 130);
+}
+
+.home-page .home-cart-notice {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 10px 16px;
+  border-radius: 6px;
+}
+
+.home-page .product-stock-note {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.home-page .product-stock-out {
+  color: #dc2626;
+}
+
+.home-page .product-stock-low {
+  color: #b45309;
+}
+
+.home-page .add-to-cart-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Product Detail Page */
+.product-detail-card {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 1.2fr;
+  gap: 32px;
+  background: #ffffff;
+  border: 1px solid rgb(230, 230, 230);
+  border-radius: 10px;
+  padding: 28px;
+}
+
+.product-detail-image-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+  border-radius: 8px;
+  padding: 24px;
+  min-height: 280px;
+}
+
+.product-detail-image {
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.product-detail-category {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(0, 150, 130);
+  background: #ecfdf5;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.product-detail-title {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.product-detail-price {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 12px 0;
+}
+
+.product-detail-stock {
+  margin-bottom: 14px;
+}
+
+.stock-pill {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.stock-in {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.stock-low {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.stock-out {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.product-detail-description {
+  font-size: 15px;
+  color: rgb(80, 80, 80);
+  line-height: 1.6;
+  margin: 0 0 22px;
+}
+
+.product-detail-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.product-detail-add-btn {
+  padding: 10px 24px;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .product-detail-card {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+}

@@ -231,3 +231,62 @@
   text-decoration: none;
   cursor: pointer;
 }
+
+.checkout-page .checkout-error-banner {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+
+.checkout-page .checkout-delivery-card {
+  margin-top: 12px;
+}
+
+.checkout-page .checkout-delivery-title {
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.checkout-page .checkout-delivery-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.checkout-page .checkout-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checkout-page .checkout-field-full {
+  grid-column: 1 / -1;
+}
+
+.checkout-page .checkout-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(60, 60, 60);
+}
+
+.checkout-page .checkout-field input {
+  padding: 8px 10px;
+  font-size: 14px;
+  border: 1px solid rgb(200, 200, 200);
+  border-radius: 5px;
+}
+
+.checkout-page .checkout-signin-note {
+  font-size: 14px;
+  color: rgb(80, 80, 80);
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .checkout-page .checkout-delivery-fields {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,80 +1,82 @@
-import { Fragment, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import './OrdersPages.css'
-import '../component/header.css'
-import '../index.css'
-import { Header } from '../component/header'
-import { getOrders } from '../api.js'
-import { useCart } from '../context/CartContext'
+import { Fragment, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import './OrdersPages.css';
+import '../component/header.css';
+import '../index.css';
+import { Header } from '../component/header';
+import { getOrders, getErrorMessage } from '../api.js';
+import { useCart } from '../context/CartContext';
 
 function formatPrice(priceCents) {
-  return `$${(priceCents / 100).toFixed(2)}`
+  return `$${(priceCents / 100).toFixed(2)}`;
 }
 
 function formatOrderDate(timeMs) {
-  return new Date(timeMs).toLocaleDateString('en-US', {
+  return new Date(Number(timeMs)).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric'
-  })
+  });
 }
 
 function formatDeliveryDate(timeMs) {
-  return new Date(timeMs).toLocaleDateString('en-US', {
+  return new Date(Number(timeMs)).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric'
-  })
+  });
 }
 
 export function Orders() {
-  const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [buyingIds, setBuyingIds] = useState(new Set())
-  const navigate = useNavigate()
-  const { addToCart } = useCart()
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [buyingIds, setBuyingIds] = useState(new Set());
+  const navigate = useNavigate();
+  const { addToCart } = useCart();
 
   useEffect(() => {
-    let ignore = false
+    let ignore = false;
 
     async function loadOrders() {
-      setLoading(true)
+      setLoading(true);
       try {
-        const data = await getOrders('products')
+        const data = await getOrders('products');
         if (!ignore) {
-          setOrders(Array.isArray(data) ? data : [])
-          setError('')
+          setOrders(Array.isArray(data) ? data : []);
+          setError('');
         }
       } catch (err) {
-        console.error('Failed to load orders:', err)
+        console.error('Failed to load orders:', err);
         if (!ignore) {
-          setError('Unable to load your orders. Make sure the backend is running, then refresh the page.')
+          setError(getErrorMessage(err, 'Unable to load your orders. Make sure the backend is running, then refresh the page.'));
         }
       } finally {
         if (!ignore) {
-          setLoading(false)
+          setLoading(false);
         }
       }
     }
 
-    loadOrders()
+    loadOrders();
     return () => {
-      ignore = true
-    }
-  }, [])
+      ignore = true;
+    };
+  }, []);
 
   async function handleBuyAgain(productId) {
-    if (buyingIds.has(productId)) {
-      return
+    if (!productId || buyingIds.has(productId)) {
+      return;
     }
-    setBuyingIds((prev) => new Set(prev).add(productId))
-    const success = await addToCart(productId, 1)
+    setBuyingIds((prev) => new Set(prev).add(productId));
+    const result = await addToCart(productId, 1);
     setBuyingIds((prev) => {
-      const next = new Set(prev)
-      next.delete(productId)
-      return next
-    })
-    if (success) {
-      navigate('/checkout')
+      const next = new Set(prev);
+      next.delete(productId);
+      return next;
+    });
+    if (result?.ok) {
+      navigate('/checkout');
+    } else if (result?.error) {
+      setError(result.error);
     }
   }
 
@@ -115,6 +117,12 @@ export function Orders() {
                     <div className="order-header-label">Total:</div>
                     <div>{formatPrice(order.totalCostCents)}</div>
                   </div>
+                  <div className="order-status-wrap">
+                    <div className="order-header-label">Status:</div>
+                    <span className={`order-status-badge status-${String(order.orderStatus || 'Pending').toLowerCase()}`}>
+                      {order.orderStatus || 'Pending'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="order-header-right-section">
@@ -125,14 +133,17 @@ export function Orders() {
 
               <div className="order-details-grid">
                 {(order.products || []).map((orderProduct, index) => {
-                  const product = orderProduct.product
+                  const product = orderProduct.product;
                   if (!product) {
-                    return null
+                    return null;
                   }
                   return (
-                    <Fragment key={`${order.id}-${orderProduct.productId}-${index}`}>
+                    <Fragment key={`${order.id}-${orderProduct.productId || index}-${index}`}>
                       <div className="product-image-container">
-                        <img src={product.image} alt={product.name} />
+                        <img
+                          src={`/${String(product.image || '').replace(/^\//, '')}`}
+                          alt={product.name}
+                        />
                       </div>
 
                       <div className="product-details">
@@ -144,7 +155,7 @@ export function Orders() {
                         <button
                           className="buy-again-button button-primary"
                           type="button"
-                          disabled={buyingIds.has(orderProduct.productId)}
+                          disabled={!orderProduct.productId || buyingIds.has(orderProduct.productId)}
                           onClick={() => handleBuyAgain(orderProduct.productId)}
                         >
                           <img className="buy-again-icon" src="/images/icons/buy-again.png" alt="" />
@@ -156,9 +167,10 @@ export function Orders() {
 
                       <div className="product-actions">
                         <Link
-                          to="/tracking"
+                          to={`/tracking?orderId=${encodeURIComponent(order.id)}&productId=${encodeURIComponent(orderProduct.productId || '')}`}
                           state={{
                             orderId: order.id,
+                            orderStatus: order.orderStatus || 'Pending',
                             productId: orderProduct.productId,
                             quantity: orderProduct.quantity,
                             estimatedDeliveryTimeMs: orderProduct.estimatedDeliveryTimeMs,
@@ -171,7 +183,7 @@ export function Orders() {
                         </Link>
                       </div>
                     </Fragment>
-                  )
+                  );
                 })}
               </div>
             </div>
@@ -179,5 +191,5 @@ export function Orders() {
         </div>
       </div>
     </>
-  )
+  );
 }

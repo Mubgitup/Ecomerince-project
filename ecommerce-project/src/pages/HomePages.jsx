@@ -1,116 +1,133 @@
-import { useEffect, useRef, useState } from 'react'
-import '../component/header.css'
-import './HomePages.css'
-import { Header } from '../component/header'
-import { getProducts } from '../api.js'
-import { useCart } from '../context/CartContext'
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import '../component/header.css';
+import './HomePages.css';
+import { Header } from '../component/header';
+import { getProducts } from '../api.js';
+import { useCart } from '../context/CartContext';
 
-// Small inline placeholder shown when a product image fails to load.
 const IMAGE_FALLBACK =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="100%" height="100%" fill="#f0f0f0"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-size="14" font-family="sans-serif">No image</text></svg>'
-  )
+  );
 
 function formatPrice(priceCents) {
-  return `$${(priceCents / 100).toFixed(2)}`
+  return `$${(priceCents / 100).toFixed(2)}`;
 }
 
 export function HomePages() {
-  const [products, setProducts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [productsError, setProductsError] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedQuantities, setSelectedQuantities] = useState({})
-  const [addedIds, setAddedIds] = useState(new Set())
-  const [addingIds, setAddingIds] = useState(new Set())
-  const addedTimers = useRef({})
-  const { addToCart } = useCart()
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = searchParams.get('search') || '';
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [productsError, setProductsError] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialQuery);
+  const [selectedQuantities, setSelectedQuantities] = useState({});
+  const [addedIds, setAddedIds] = useState(new Set());
+  const [addingIds, setAddingIds] = useState(new Set());
+  const [cartNotice, setCartNotice] = useState('');
+  const addedTimers = useRef({});
+  const { addToCart } = useCart();
 
   useEffect(() => {
-    let ignore = false
+    const paramSearch = searchParams.get('search') || '';
+    setSearchTerm(paramSearch);
+  }, [searchParams]);
+
+  useEffect(() => {
+    let ignore = false;
 
     async function loadProducts() {
-      setLoading(true)
+      setLoading(true);
       try {
-        const data = await getProducts(searchTerm)
+        const data = await getProducts(searchTerm);
         if (!ignore) {
           if (!Array.isArray(data)) {
-            throw new Error('The products API returned an invalid response.')
+            throw new Error('The products API returned an invalid response.');
           }
-          setProducts(data)
-          setProductsError('')
+          setProducts(data);
+          setProductsError('');
         }
       } catch (error) {
-        console.error('Failed to load products:', error)
+        console.error('Failed to load products:', error);
         if (!ignore) {
-          setProductsError('Unable to load products. Make sure the backend is running, then refresh the page.')
+          setProductsError('Unable to load products. Make sure the backend is running, then refresh the page.');
         }
       } finally {
         if (!ignore) {
-          setLoading(false)
+          setLoading(false);
         }
       }
     }
 
-    loadProducts()
+    loadProducts();
     return () => {
-      ignore = true
-      Object.values(addedTimers.current).forEach(clearTimeout)
-      addedTimers.current = {}
-    }
-  }, [searchTerm])
+      ignore = true;
+      Object.values(addedTimers.current).forEach(clearTimeout);
+      addedTimers.current = {};
+    };
+  }, [searchTerm]);
 
   function handleSearch(term) {
-    setSearchTerm(term)
+    setSearchTerm(term);
+    if (term) {
+      setSearchParams({ search: term });
+    } else {
+      setSearchParams({});
+    }
   }
 
   function handleClearSearch() {
-    setSearchTerm('')
+    setSearchTerm('');
+    setSearchParams({});
   }
 
   function handleQuantityChange(productId, event) {
-    const quantity = Number(event.target.value)
+    const quantity = Number(event.target.value);
     if (Number.isInteger(quantity) && quantity >= 1 && quantity <= 10) {
-      setSelectedQuantities((prev) => ({ ...prev, [productId]: quantity }))
+      setSelectedQuantities((prev) => ({ ...prev, [productId]: quantity }));
     }
   }
 
   async function handleAddToCart(productId) {
     if (addingIds.has(productId)) {
-      return
+      return;
     }
-    const quantity = selectedQuantities[productId] || 1
+    const quantity = selectedQuantities[productId] || 1;
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-      setProductsError('Quantity must be between 1 and 10.')
-      return
+      setProductsError('Quantity must be between 1 and 10.');
+      return;
     }
 
-    setAddingIds((prev) => new Set(prev).add(productId))
+    setCartNotice('');
+    setAddingIds((prev) => new Set(prev).add(productId));
 
-    const success = await addToCart(productId, quantity)
+    const result = await addToCart(productId, quantity);
 
     setAddingIds((prev) => {
-      const next = new Set(prev)
-      next.delete(productId)
-      return next
-    })
+      const next = new Set(prev);
+      next.delete(productId);
+      return next;
+    });
 
-    if (success) {
-      setAddedIds((prev) => new Set(prev).add(productId))
-      clearTimeout(addedTimers.current[productId])
+    if (result?.ok) {
+      setAddedIds((prev) => new Set(prev).add(productId));
+      clearTimeout(addedTimers.current[productId]);
       addedTimers.current[productId] = setTimeout(() => {
         setAddedIds((prev) => {
-          const next = new Set(prev)
-          next.delete(productId)
-          return next
-        })
-        delete addedTimers.current[productId]
-      }, 2000)
+          const next = new Set(prev);
+          next.delete(productId);
+          return next;
+        });
+        delete addedTimers.current[productId];
+      }, 2000);
+    } else if (result?.error) {
+      setCartNotice(result.error);
     }
   }
 
-  const isFiltered = searchTerm.trim().length > 0
+  const isFiltered = searchTerm.trim().length > 0;
 
   return (
     <>
@@ -123,6 +140,12 @@ export function HomePages() {
         {productsError && (
           <p className="home-status-message" role="alert">
             {productsError}
+          </p>
+        )}
+
+        {cartNotice && (
+          <p className="home-status-message home-cart-notice" role="alert">
+            {cartNotice}
           </p>
         )}
 
@@ -145,37 +168,54 @@ export function HomePages() {
 
         <div className="products-grid">
           {products.map((product) => {
+            const stock = product.stockQuantity ?? 100;
+            const threshold = product.lowStockThreshold ?? 10;
+            const isOutOfStock = stock <= 0;
+            const isLowStock = stock > 0 && stock <= threshold;
+            const stars = product.rating?.stars ?? 4.5;
+            const ratingCount = product.rating?.count ?? 0;
+
             return (
               <div key={product.id} className="product-container">
-                <div className="product-image-container">
+                <Link to={`/products/${product.id}`} className="product-image-container product-card-link">
                   <img
                     className="product-image"
-                    src={product.image}
+                    src={`/${String(product.image || '').replace(/^\//, '')}`}
                     alt={product.name}
                     onError={(event) => {
-                      event.currentTarget.onerror = null
-                      event.currentTarget.src = IMAGE_FALLBACK
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = IMAGE_FALLBACK;
                     }}
                   />
-                </div>
+                </Link>
 
-                <div className="product-name limit-text-to-2-lines">{product.name}</div>
+                <Link to={`/products/${product.id}`} className="product-name limit-text-to-2-lines product-card-link">
+                  {product.name}
+                </Link>
 
                 <div className="product-rating-container">
                   <img
                     className="product-rating-stars"
-                    src={`images/ratings/rating-${Math.round(product.rating.stars) * 10}.png`}
-                    alt={`${product.rating.stars} stars`}
+                    src={`/images/ratings/rating-${Math.round(stars) * 10}.png`}
+                    alt={`${stars} stars`}
                   />
-                  <div className="product-rating-count link-primary">{product.rating.count}</div>
+                  <div className="product-rating-count link-primary">{ratingCount}</div>
                 </div>
 
                 <div className="product-price">{formatPrice(product.priceCents)}</div>
+
+                {isOutOfStock && (
+                  <div className="product-stock-note product-stock-out">Out of stock</div>
+                )}
+                {isLowStock && (
+                  <div className="product-stock-note product-stock-low">Only {stock} left</div>
+                )}
 
                 <div className="product-quantity-container">
                   <select
                     value={selectedQuantities[product.id] || 1}
                     onChange={(event) => handleQuantityChange(product.id, event)}
+                    disabled={isOutOfStock}
                     aria-label={`Quantity for ${product.name}`}
                   >
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
@@ -189,23 +229,23 @@ export function HomePages() {
                 <div className="product-spacer"></div>
 
                 <div className="added-to-cart" style={{ opacity: addedIds.has(product.id) ? 1 : 0 }}>
-                  <img src="images/icons/checkmark.png" alt="Added" />
+                  <img src="/images/icons/checkmark.png" alt="Added" />
                   Added
                 </div>
 
                 <button
                   className="add-to-cart-button button-primary"
                   type="button"
-                  disabled={addingIds.has(product.id)}
+                  disabled={isOutOfStock || addingIds.has(product.id)}
                   onClick={() => handleAddToCart(product.id)}
                 >
-                  {addingIds.has(product.id) ? 'Adding...' : 'Add to Cart'}
+                  {isOutOfStock ? 'Out of Stock' : addingIds.has(product.id) ? 'Adding...' : 'Add to Cart'}
                 </button>
               </div>
-            )
+            );
           })}
         </div>
       </div>
     </>
-  )
+  );
 }

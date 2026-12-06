@@ -3,3 +3,8 @@ database.sqlite
 *.zip
 dist
 .DS_Store
+.env
+.env.local
+.env.*.local
+!.env.example
+*.log

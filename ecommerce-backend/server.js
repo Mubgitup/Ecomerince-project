@@ -1,37 +1,121 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import session from 'express-session';
+import MySQLStoreFactory from 'express-mysql-session';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { sequelize } from './models/index.js';
+
+import { env } from './config/env.js';
+import { sequelize, Product, DeliveryOption } from './models/index.js';
+import { attachCurrentUser } from './middleware/auth.js';
+import { csrfProtection } from './middleware/csrf.js';
+import { apiLimiter } from './middleware/rateLimiters.js';
+
+import authRoutes from './routes/auth.js';
+import userRoutes from './routes/users.js';
+import adminRoutes from './routes/admin.js';
 import productRoutes from './routes/products.js';
 import deliveryOptionRoutes from './routes/deliveryOptions.js';
 import cartItemRoutes from './routes/cartItems.js';
 import orderRoutes from './routes/orders.js';
 import resetRoutes from './routes/reset.js';
 import paymentSummaryRoutes from './routes/paymentSummary.js';
-import { Product } from './models/Product.js';
-import { DeliveryOption } from './models/DeliveryOption.js';
-import { CartItem } from './models/CartItem.js';
-import { Order } from './models/Order.js';
+
 import { defaultProducts } from './defaultData/defaultProducts.js';
 import { defaultDeliveryOptions } from './defaultData/defaultDeliveryOptions.js';
-import { defaultCart } from './defaultData/defaultCart.js';
-import { defaultOrders } from './defaultData/defaultOrders.js';
-import fs from 'fs';
 
-const app = express();
-const PORT = process.env.PORT || 3000;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+if (!env.sessionSecret || env.sessionSecret.length < 32) {
+  console.error('FATAL: SESSION_SECRET must be set in .env and at least 32 characters long.');
+  process.exit(1);
+}
 
-// Serve images from the images folder
+const app = express();
+const PORT = env.port;
+
+if (env.isProduction) {
+  app.set('trust proxy', 1);
+}
+
+// Security headers
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+  })
+);
+
+// Restricted CORS for cookie-based sessions
+app.use(
+  cors({
+    origin: env.frontendUrl,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token']
+  })
+);
+
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', apiLimiter);
+
+// MySQL-backed server-side sessions
+const MySQLStore = MySQLStoreFactory(session);
+const sessionStore = new MySQLStore({
+  host: env.db.host,
+  port: env.db.port,
+  user: env.db.user,
+  password: env.db.password,
+  database: env.db.name,
+  createDatabaseTable: true,
+  schema: {
+    tableName: 'Sessions',
+    columnNames: {
+      session_id: 'session_id',
+      expires: 'expires',
+      data: 'data'
+    }
+  }
+});
+
+app.use(
+  session({
+    name: 'ecom.sid',
+    secret: env.sessionSecret,
+    store: sessionStore,
+    resave: false,
+    saveUninitialized: false,
+    rolling: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.isProduction,
+      maxAge: 24 * 60 * 60 * 1000
+    }
+  })
+);
+
+app.use(attachCurrentUser);
+app.use('/api', csrfProtection);
+
+// Serve product & UI images
 app.use('/images', express.static(path.join(__dirname, 'images')));
 
-// Use routes
+// API Routes
+app.get('/api/health', async (req, res) => {
+  try {
+    await sequelize.authenticate();
+    res.json({ status: 'ok', database: 'mysql' });
+  } catch {
+    res.status(503).json({ status: 'error', database: 'disconnected' });
+  }
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/delivery-options', deliveryOptionRoutes);
 app.use('/api/cart-items', cartItemRoutes);
@@ -39,67 +123,67 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/reset', resetRoutes);
 app.use('/api/payment-summary', paymentSummaryRoutes);
 
-// Serve static files from the dist folder
+// Serve static files from the dist folder if present
 app.use(express.static(path.join(__dirname, 'dist')));
 
-// Catch-all route to serve index.html for any unmatched routes
 app.get('*', (req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'API endpoint not found.' });
+  }
   const indexPath = path.join(__dirname, 'dist', 'index.html');
   if (fs.existsSync(indexPath)) {
-    res.sendFile(indexPath);
-  } else {
-    res.status(404).send('index.html not found');
+    return res.sendFile(indexPath);
   }
+  return res.status(404).send('index.html not found');
 });
 
-// Error handling middleware
+// Consistent error handling middleware (never leaks stack traces or secrets)
 /* eslint-disable no-unused-vars */
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
+  console.error(`[API Error] ${req.method} ${req.originalUrl}:`, err.message);
+  if (err.name === 'SequelizeValidationError' || err.name === 'SequelizeUniqueConstraintError') {
+    return res.status(400).json({
+      error: err.errors?.[0]?.message || 'Validation failed.'
+    });
+  }
+  return res.status(err.statusCode || 500).json({
+    error: err.statusCode ? err.message : 'An unexpected server error occurred.'
+  });
 });
 /* eslint-enable no-unused-vars */
 
-// Sync database and load default data if none exist
-await sequelize.sync();
+// Connect to MySQL and initialize schema safely (never force: true)
+try {
+  await sequelize.authenticate();
+  await sequelize.sync();
 
-const productCount = await Product.count();
-if (productCount === 0) {
-  const timestamp = Date.now();
+  const deliveryCount = await DeliveryOption.count();
+  if (deliveryCount === 0) {
+    await DeliveryOption.bulkCreate(defaultDeliveryOptions);
+  }
 
-  const productsWithTimestamps = defaultProducts.map((product, index) => ({
-    ...product,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
+  const productCount = await Product.count();
+  if (productCount === 0) {
+    const timestamp = Date.now();
+    await Product.bulkCreate(
+      defaultProducts.map((product, index) => ({
+        ...product,
+        stockQuantity: 100,
+        lowStockThreshold: 10,
+        isActive: true,
+        description: product.description || '',
+        createdAt: new Date(timestamp + index),
+        updatedAt: new Date(timestamp + index)
+      }))
+    );
+    console.log('Seeded default products into MySQL.');
+  }
 
-  const deliveryOptionsWithTimestamps = defaultDeliveryOptions.map((option, index) => ({
-    ...option,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  const cartItemsWithTimestamps = defaultCart.map((item, index) => ({
-    ...item,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  const ordersWithTimestamps = defaultOrders.map((order, index) => ({
-    ...order,
-    createdAt: new Date(timestamp + index),
-    updatedAt: new Date(timestamp + index)
-  }));
-
-  await Product.bulkCreate(productsWithTimestamps);
-  await DeliveryOption.bulkCreate(deliveryOptionsWithTimestamps);
-  await CartItem.bulkCreate(cartItemsWithTimestamps);
-  await Order.bulkCreate(ordersWithTimestamps);
-
-  console.log('Default data added to the database.');
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT} (MySQL: ${env.db.name})`);
+  });
+} catch (err) {
+  console.error('Failed to start server. Ensure XAMPP MySQL is running and run `npm run db:migrate`.');
+  console.error(err.message || err);
+  process.exit(1);
 }
-
-// Start server
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});

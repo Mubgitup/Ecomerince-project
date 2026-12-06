@@ -1,36 +1,45 @@
 import express from 'express';
-import { CartItem } from '../models/CartItem.js';
-import { Product } from '../models/Product.js';
-import { DeliveryOption } from '../models/DeliveryOption.js';
+import { CartItem, Product, DeliveryOption } from '../models/index.js';
+import { getOrCreateCart } from '../utils/cartHelper.js';
 
 const router = express.Router();
 
-router.get('/', async (req, res) => {
-  const cartItems = await CartItem.findAll();
-  let totalItems = 0;
-  let productCostCents = 0;
-  let shippingCostCents = 0;
+router.get('/', async (req, res, next) => {
+  try {
+    const cart = await getOrCreateCart(req, { createIfMissing: false });
+    const cartItems = cart
+      ? await CartItem.findAll({ where: { cartId: cart.id } })
+      : [];
 
-  for (const item of cartItems) {
-    const product = await Product.findByPk(item.productId);
-    const deliveryOption = await DeliveryOption.findByPk(item.deliveryOptionId);
-    totalItems += item.quantity;
-    productCostCents += product.priceCents * item.quantity;
-    shippingCostCents += deliveryOption.priceCents;
+    let totalItems = 0;
+    let productCostCents = 0;
+    let shippingCostCents = 0;
+
+    for (const item of cartItems) {
+      const product = await Product.findOne({ where: { id: item.productId, isActive: true } });
+      const deliveryOption = await DeliveryOption.findByPk(item.deliveryOptionId);
+      if (!product || !deliveryOption) continue;
+
+      totalItems += item.quantity;
+      productCostCents += product.priceCents * item.quantity;
+      shippingCostCents += deliveryOption.priceCents;
+    }
+
+    const totalCostBeforeTaxCents = productCostCents + shippingCostCents;
+    const taxCents = Math.round(totalCostBeforeTaxCents * 0.1);
+    const totalCostCents = totalCostBeforeTaxCents + taxCents;
+
+    return res.json({
+      totalItems,
+      productCostCents,
+      shippingCostCents,
+      totalCostBeforeTaxCents,
+      taxCents,
+      totalCostCents
+    });
+  } catch (err) {
+    return next(err);
   }
-
-  const totalCostBeforeTaxCents = productCostCents + shippingCostCents;
-  const taxCents = Math.round(totalCostBeforeTaxCents * 0.1);
-  const totalCostCents = totalCostBeforeTaxCents + taxCents;
-
-  res.json({
-    totalItems,
-    productCostCents,
-    shippingCostCents,
-    totalCostBeforeTaxCents,
-    taxCents,
-    totalCostCents
-  });
 });
 
 export default router;

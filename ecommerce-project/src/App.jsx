@@ -8,6 +8,7 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { Checkout } from './pages/Checkout';
 import { Orders } from './pages/OrdersPages';
 import { TrackingOrders } from './pages/TracksPage';
+import { ContactSupportPage } from './pages/support/ContactSupportPage';
 
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -17,16 +18,27 @@ import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { AccountPage } from './pages/account/AccountPage';
 import { ProfilePage } from './pages/account/ProfilePage';
 import { ChangePasswordPage } from './pages/account/ChangePasswordPage';
+import { NotificationsPage } from './pages/account/NotificationsPage';
 
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { ProductManagement } from './pages/admin/ProductManagement';
 import { ProductForm } from './pages/admin/ProductForm';
+import { PricingManagement } from './pages/admin/PricingManagement';
 import { CategoryManagement } from './pages/admin/CategoryManagement';
 import { OrderManagement } from './pages/admin/OrderManagement';
 import { OrderDetails } from './pages/admin/OrderDetails';
+import { FinanceManagement } from './pages/admin/FinanceManagement';
+import { DeliveryManagement } from './pages/admin/DeliveryManagement';
+import { SupportManagement } from './pages/admin/SupportManagement';
 import { CustomerManagement } from './pages/admin/CustomerManagement';
 import { InventoryManagement } from './pages/admin/InventoryManagement';
+import { EmployeeManagement } from './pages/admin/EmployeeManagement';
+import { RolesPermissionsPage } from './pages/admin/RolesPermissionsPage';
+import { ApprovalsPage } from './pages/admin/ApprovalsPage';
+import { ReportsPage } from './pages/admin/ReportsPage';
+import { ActivityLogsPage } from './pages/admin/ActivityLogsPage';
+import { BusinessSettingsPage } from './pages/admin/BusinessSettingsPage';
 import { AdminSettings } from './pages/admin/AdminSettings';
 
 function App() {
@@ -34,10 +46,11 @@ function App() {
     <AuthProvider>
       <CartProvider>
         <Routes>
-          {/* Public Storefront */}
+          {/* Public Storefront & Support */}
           <Route path="/" element={<HomePages />} />
           <Route path="/products/:productId" element={<ProductDetailPage />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/support" element={<ContactSupportPage />} />
 
           {/* Customer Authentication */}
           <Route path="/login" element={<LoginPage />} />
@@ -48,22 +61,33 @@ function App() {
           {/* Protected Customer Pages */}
           <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
           <Route path="/tracking" element={<ProtectedRoute><TrackingOrders /></ProtectedRoute>} />
+          <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
           <Route path="/account/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/account/change-password" element={<ProtectedRoute><ChangePasswordPage /></ProtectedRoute>} />
 
-          {/* Admin Portal */}
+          {/* Multi-Role Operations & Management Portal */}
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/admin" element={<AdminProtectedRoute><AdminDashboard /></AdminProtectedRoute>} />
-          <Route path="/admin/products" element={<AdminProtectedRoute><ProductManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/products/new" element={<AdminProtectedRoute><ProductForm /></AdminProtectedRoute>} />
-          <Route path="/admin/products/:id/edit" element={<AdminProtectedRoute><ProductForm /></AdminProtectedRoute>} />
-          <Route path="/admin/categories" element={<AdminProtectedRoute><CategoryManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/orders" element={<AdminProtectedRoute><OrderManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/orders/:id" element={<AdminProtectedRoute><OrderDetails /></AdminProtectedRoute>} />
-          <Route path="/admin/customers" element={<AdminProtectedRoute><CustomerManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/inventory" element={<AdminProtectedRoute><InventoryManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/settings" element={<AdminProtectedRoute><AdminSettings /></AdminProtectedRoute>} />
+          <Route path="/admin/products" element={<AdminProtectedRoute requiredPermissions={['products.read', 'products.write']}><ProductManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/products/new" element={<AdminProtectedRoute requiredPermissions={['products.write']}><ProductForm /></AdminProtectedRoute>} />
+          <Route path="/admin/products/:id/edit" element={<AdminProtectedRoute requiredPermissions={['products.write']}><ProductForm /></AdminProtectedRoute>} />
+          <Route path="/admin/pricing" element={<AdminProtectedRoute requiredPermissions={['prices.propose', 'prices.approve', 'prices.override']}><PricingManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/categories" element={<AdminProtectedRoute requiredPermissions={['products.write']}><CategoryManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/inventory" element={<AdminProtectedRoute requiredPermissions={['inventory.read', 'inventory.adjust']}><InventoryManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/orders" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/orders/:id" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderDetails /></AdminProtectedRoute>} />
+          <Route path="/admin/finance" element={<AdminProtectedRoute requiredPermissions={['payments.read', 'payments.verify', 'refunds.manage']}><FinanceManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/delivery" element={<AdminProtectedRoute requiredPermissions={['delivery.execute', 'delivery.assign', 'delivery.exception']}><DeliveryManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/support" element={<AdminProtectedRoute requiredPermissions={['support.read', 'support.reply', 'support.manage']}><SupportManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/customers" element={<AdminProtectedRoute requiredPermissions={['customers.read', 'customers.manage']}><CustomerManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/employees" element={<AdminProtectedRoute requiredPermissions={['employees.read', 'employees.manage']}><EmployeeManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/roles" element={<AdminProtectedRoute requireOwner><RolesPermissionsPage /></AdminProtectedRoute>} />
+          <Route path="/admin/approvals" element={<AdminProtectedRoute requiredPermissions={['approvals.review']}><ApprovalsPage /></AdminProtectedRoute>} />
+          <Route path="/admin/reports" element={<AdminProtectedRoute requiredPermissions={['reports.view']}><ReportsPage /></AdminProtectedRoute>} />
+          <Route path="/admin/activity-logs" element={<AdminProtectedRoute requiredPermissions={['logs.view']}><ActivityLogsPage /></AdminProtectedRoute>} />
+          <Route path="/admin/business-settings" element={<AdminProtectedRoute requireOwner><BusinessSettingsPage /></AdminProtectedRoute>} />
+          <Route path="/admin/settings" element={<AdminProtectedRoute allowPasswordChange><AdminSettings /></AdminProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

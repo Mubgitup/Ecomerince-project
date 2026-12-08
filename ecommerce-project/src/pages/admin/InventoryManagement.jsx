@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminLayout } from './AdminLayout.jsx';
+import { StoreSubNav } from './AdminSubNav.jsx';
 import { getAdminInventory, updateAdminInventory, getErrorMessage } from '../../api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 export function InventoryManagement() {
+  const { hasAnyPermission } = useAuth();
+  const canAdjust = hasAnyPermission('inventory.adjust');
+
   const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -18,11 +24,14 @@ export function InventoryManagement() {
       const res = await getAdminInventory({ search: search.trim(), filter });
       const list = res.products || [];
       setProducts(list);
+      setMovements(res.movements || []);
       const nextDrafts = {};
       list.forEach((p) => {
         nextDrafts[p.id] = {
           stockQuantity: String(p.stockQuantity),
-          lowStockThreshold: String(p.lowStockThreshold)
+          lowStockThreshold: String(p.lowStockThreshold),
+          movementType: 'Adjustment',
+          reason: ''
         };
       });
       setDrafts(nextDrafts);
@@ -66,7 +75,12 @@ export function InventoryManagement() {
     setNotice('');
     setSavingId(product.id);
     try {
-      await updateAdminInventory(product.id, { stockQuantity, lowStockThreshold });
+      await updateAdminInventory(product.id, {
+        stockQuantity,
+        lowStockThreshold,
+        movementType: draft.movementType || 'Adjustment',
+        reason: draft.reason || `${draft.movementType || 'Adjustment'} update`
+      });
       setNotice(`Updated stock for "${product.name}" to ${stockQuantity}.`);
       await loadInventory();
     } catch (err) {
@@ -77,8 +91,9 @@ export function InventoryManagement() {
   }
 
   return (
-    <AdminLayout title="Inventory Management">
-      <title>Inventory | Admin Dashboard</title>
+    <AdminLayout title="Inventory & Stock Movements">
+      <title>Inventory | Operations Portal</title>
+      <StoreSubNav />
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}
@@ -115,11 +130,12 @@ export function InventoryManagement() {
               <thead>
                 <tr>
                   <th>Product</th>
-                  <th>Category</th>
                   <th>Status</th>
-                  <th>Stock Quantity</th>
-                  <th>Low-Stock Threshold</th>
-                  <th>Save</th>
+                  <th>Stock</th>
+                  <th>Threshold</th>
+                  {canAdjust && <th>Type</th>}
+                  {canAdjust && <th>Reason</th>}
+                  {canAdjust && <th>Save</th>}
                 </tr>
               </thead>
               <tbody>
@@ -129,10 +145,9 @@ export function InventoryManagement() {
                   return (
                     <tr key={p.id}>
                       <td style={{ fontWeight: 600 }}>{p.name}</td>
-                      <td>{p.category?.name || 'Uncategorized'}</td>
                       <td>
                         <span className={`admin-badge ${isOut ? 'badge-red' : isLow ? 'badge-yellow' : 'badge-green'}`}>
-                          {isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'Healthy'}
+                          {p.availabilityStatus || (isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock')}
                         </span>
                       </td>
                       <td>
@@ -140,8 +155,9 @@ export function InventoryManagement() {
                           type="number"
                           min="0"
                           step="1"
+                          disabled={!canAdjust}
                           className="admin-input"
-                          style={{ width: '90px' }}
+                          style={{ width: '80px' }}
                           value={drafts[p.id]?.stockQuantity ?? '0'}
                           onChange={(e) => handleDraftChange(p.id, 'stockQuantity', e.target.value)}
                         />
@@ -151,25 +167,83 @@ export function InventoryManagement() {
                           type="number"
                           min="0"
                           step="1"
+                          disabled={!canAdjust}
                           className="admin-input"
-                          style={{ width: '90px' }}
+                          style={{ width: '75px' }}
                           value={drafts[p.id]?.lowStockThreshold ?? '10'}
                           onChange={(e) => handleDraftChange(p.id, 'lowStockThreshold', e.target.value)}
                         />
                       </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-primary"
-                          disabled={savingId === p.id}
-                          onClick={() => handleSaveRow(p)}
-                        >
-                          {savingId === p.id ? 'Saving...' : 'Update'}
-                        </button>
-                      </td>
+                      {canAdjust && (
+                        <td>
+                          <select
+                            className="admin-select"
+                            style={{ fontSize: '12px', padding: '6px' }}
+                            value={drafts[p.id]?.movementType || 'Adjustment'}
+                            onChange={(e) => handleDraftChange(p.id, 'movementType', e.target.value)}
+                          >
+                            <option value="Adjustment">Adjustment</option>
+                            <option value="Incoming">Incoming Stock</option>
+                            <option value="Return">Customer Return</option>
+                            <option value="Damaged">Damaged Goods</option>
+                            <option value="Expired">Expired Stock</option>
+                            <option value="Missing">Missing Stock</option>
+                          </select>
+                        </td>
+                      )}
+                      {canAdjust && (
+                        <td>
+                          <input
+                            type="text"
+                            className="admin-input"
+                            style={{ width: '130px', fontSize: '12px', padding: '6px' }}
+                            placeholder="Reason..."
+                            value={drafts[p.id]?.reason || ''}
+                            onChange={(e) => handleDraftChange(p.id, 'reason', e.target.value)}
+                          />
+                        </td>
+                      )}
+                      {canAdjust && (
+                        <td>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-primary"
+                            disabled={savingId === p.id}
+                            onClick={() => handleSaveRow(p)}
+                          >
+                            {savingId === p.id ? 'Saving...' : 'Update'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="admin-card">
+        <h3 className="admin-card-title" style={{ marginBottom: '14px' }}>Recent Inventory Movements</h3>
+        {movements.length === 0 ? (
+          <div className="admin-empty">No stock movements recorded yet.</div>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Product</th><th>Type</th><th>Delta</th><th>Before &rarr; After</th><th>Actor</th><th>Reason</th><th>Time</th></tr></thead>
+              <tbody>
+                {movements.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.product?.name}</td>
+                    <td><span className="admin-badge badge-blue">{m.movementType}</span></td>
+                    <td><strong>{m.quantityDelta > 0 ? `+${m.quantityDelta}` : m.quantityDelta}</strong></td>
+                    <td>{m.previousStock} &rarr; {m.newStock}</td>
+                    <td>{m.actor?.fullName || 'System'}</td>
+                    <td>{m.reason || '—'}</td>
+                    <td style={{ fontSize: '12px' }}>{new Date(m.createdAt).toLocaleString()}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -1,8 +1,33 @@
 import { DataTypes } from 'sequelize';
 import { sequelize } from './db.js';
 
-export const ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
-export const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded'];
+export const ORDER_STATUSES = [
+  'Pending',
+  'Confirmed',
+  'Processing',
+  'Packed',
+  'Ready for Dispatch',
+  'Assigned for Delivery',
+  'Out for Delivery',
+  'Delivered',
+  'Delivery Failed',
+  'Cancelled',
+  'Returned'
+];
+
+export const PAYMENT_STATUSES = [
+  'Pending',
+  'Paid',
+  'Failed',
+  'Refunded',
+  'Partially Refunded'
+];
+
+export const PAYMENT_METHODS = [
+  'Cash on Delivery',
+  'Bank Transfer',
+  'Manual Verification'
+];
 
 export const Order = sequelize.define('Order', {
   id: {
@@ -38,14 +63,23 @@ export const Order = sequelize.define('Order', {
     allowNull: false
   },
   orderStatus: {
-    type: DataTypes.ENUM(...ORDER_STATUSES),
+    type: DataTypes.STRING(40),
     allowNull: false,
     defaultValue: 'Pending'
   },
   paymentStatus: {
-    type: DataTypes.ENUM(...PAYMENT_STATUSES),
+    type: DataTypes.STRING(40),
     allowNull: false,
     defaultValue: 'Pending'
+  },
+  paymentMethod: {
+    type: DataTypes.STRING(60),
+    allowNull: false,
+    defaultValue: 'Cash on Delivery'
+  },
+  paymentReference: {
+    type: DataTypes.STRING(120),
+    allowNull: true
   },
   deliveryName: {
     type: DataTypes.STRING(120),
@@ -61,6 +95,14 @@ export const Order = sequelize.define('Order', {
   },
   deliveryNotes: {
     type: DataTypes.TEXT,
+    allowNull: true
+  },
+  cancellationReason: {
+    type: DataTypes.STRING(500),
+    allowNull: true
+  },
+  cancelledAt: {
+    type: DataTypes.DATE(3),
     allowNull: true
   },
   products: {

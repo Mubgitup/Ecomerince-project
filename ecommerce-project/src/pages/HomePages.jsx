@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import '../component/header.css';
 import './HomePages.css';
 import { Header } from '../component/header';
-import { getProducts } from '../api.js';
+import { getCategories, getProducts } from '../api.js';
 import { useCart } from '../context/CartContext';
 
 const IMAGE_FALLBACK =
@@ -19,10 +19,17 @@ function formatPrice(priceCents) {
 export function HomePages() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('search') || '';
+  const initialCat = searchParams.get('category') || '';
+
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [productsError, setProductsError] = useState('');
   const [searchTerm, setSearchTerm] = useState(initialQuery);
+  const [selectedCategory, setSelectedCategory] = useState(initialCat);
+  const [sortBy, setSortBy] = useState('');
+  const [inStockOnly, setInStockOnly] = useState(false);
+
   const [selectedQuantities, setSelectedQuantities] = useState({});
   const [addedIds, setAddedIds] = useState(new Set());
   const [addingIds, setAddingIds] = useState(new Set());
@@ -31,8 +38,12 @@ export function HomePages() {
   const { addToCart } = useCart();
 
   useEffect(() => {
-    const paramSearch = searchParams.get('search') || '';
-    setSearchTerm(paramSearch);
+    getCategories().then((data) => setCategories(Array.isArray(data) ? data : [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setSearchTerm(searchParams.get('search') || '');
+    setSelectedCategory(searchParams.get('category') || '');
   }, [searchParams]);
 
   useEffect(() => {
@@ -41,7 +52,12 @@ export function HomePages() {
     async function loadProducts() {
       setLoading(true);
       try {
-        const data = await getProducts(searchTerm);
+        const data = await getProducts({
+          search: searchTerm || undefined,
+          category: selectedCategory || undefined,
+          sort: sortBy || undefined,
+          inStockOnly: inStockOnly ? 'true' : undefined
+        });
         if (!ignore) {
           if (!Array.isArray(data)) {
             throw new Error('The products API returned an invalid response.');
@@ -67,19 +83,25 @@ export function HomePages() {
       Object.values(addedTimers.current).forEach(clearTimeout);
       addedTimers.current = {};
     };
-  }, [searchTerm]);
+  }, [searchTerm, selectedCategory, sortBy, inStockOnly]);
+
+  function updateFilters(nextSearch, nextCat) {
+    const params = {};
+    if (nextSearch) params.search = nextSearch;
+    if (nextCat) params.category = nextCat;
+    setSearchParams(params);
+  }
 
   function handleSearch(term) {
     setSearchTerm(term);
-    if (term) {
-      setSearchParams({ search: term });
-    } else {
-      setSearchParams({});
-    }
+    updateFilters(term, selectedCategory);
   }
 
   function handleClearSearch() {
     setSearchTerm('');
+    setSelectedCategory('');
+    setInStockOnly(false);
+    setSortBy('');
     setSearchParams({});
   }
 
@@ -127,7 +149,7 @@ export function HomePages() {
     }
   }
 
-  const isFiltered = searchTerm.trim().length > 0;
+  const isFiltered = searchTerm.trim().length > 0 || selectedCategory.length > 0 || inStockOnly;
 
   return (
     <>
@@ -137,6 +159,52 @@ export function HomePages() {
         searchTerm={searchTerm}
       />
       <div className="home-page">
+        <div className="store-filter-bar">
+          <div className="store-category-pills">
+            <button
+              type="button"
+              className={`store-cat-pill ${selectedCategory === '' ? 'active' : ''}`}
+              onClick={() => { setSelectedCategory(''); updateFilters(searchTerm, ''); }}
+            >
+              All Products
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                className={`store-cat-pill ${selectedCategory === cat.slug ? 'active' : ''}`}
+                onClick={() => { setSelectedCategory(cat.slug); updateFilters(searchTerm, cat.slug); }}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="store-sort-controls">
+            <label className="store-instock-toggle">
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(e) => setInStockOnly(e.target.checked)}
+              />
+              <span>In Stock Only</span>
+            </label>
+
+            <select
+              className="store-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sort products"
+            >
+              <option value="">Sort: Featured</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="rating">Customer Rating</option>
+              <option value="newest">Newest</option>
+            </select>
+          </div>
+        </div>
+
         {productsError && (
           <p className="home-status-message" role="alert">
             {productsError}
@@ -155,9 +223,9 @@ export function HomePages() {
           <div className="home-status-message">
             {isFiltered ? (
               <>
-                <p>No products found for &ldquo;{searchTerm}&rdquo;.</p>
+                <p>No products matched your current search or filter.</p>
                 <button className="clear-search-button" type="button" onClick={handleClearSearch}>
-                  Clear search
+                  Reset filters
                 </button>
               </>
             ) : (
@@ -170,8 +238,16 @@ export function HomePages() {
           {products.map((product) => {
             const stock = product.stockQuantity ?? 100;
             const threshold = product.lowStockThreshold ?? 10;
-            const isOutOfStock = stock <= 0;
-            const isLowStock = stock > 0 && stock <= threshold;
+            const avail = product.availabilityStatus || 'In Stock';
+            const isBlockedStatus = avail === 'Coming Soon' || avail === 'Discontinued';
+            const isOutOfStock = stock <= 0 && !product.allowBackorder;
+            const cannotBuy = isBlockedStatus || isOutOfStock;
+            const isLowStock = !cannotBuy && stock > 0 && stock <= threshold;
+            const hasDiscount =
+              product.discountPriceCents !== null &&
+              product.discountPriceCents !== undefined &&
+              product.discountPriceCents < product.priceCents;
+
             const stars = product.rating?.stars ?? 4.5;
             const ratingCount = product.rating?.count ?? 0;
 
@@ -202,20 +278,30 @@ export function HomePages() {
                   <div className="product-rating-count link-primary">{ratingCount}</div>
                 </div>
 
-                <div className="product-price">{formatPrice(product.priceCents)}</div>
+                <div className="product-price">
+                  {hasDiscount ? (
+                    <>
+                      <span className="product-discount-price">{formatPrice(product.discountPriceCents)}</span>
+                      <span className="product-original-price">{formatPrice(product.priceCents)}</span>
+                    </>
+                  ) : (
+                    formatPrice(product.priceCents)
+                  )}
+                </div>
 
-                {isOutOfStock && (
+                {isBlockedStatus ? (
+                  <div className="product-stock-note product-stock-low">{avail}</div>
+                ) : isOutOfStock ? (
                   <div className="product-stock-note product-stock-out">Out of stock</div>
-                )}
-                {isLowStock && (
+                ) : isLowStock ? (
                   <div className="product-stock-note product-stock-low">Only {stock} left</div>
-                )}
+                ) : null}
 
                 <div className="product-quantity-container">
                   <select
                     value={selectedQuantities[product.id] || 1}
                     onChange={(event) => handleQuantityChange(product.id, event)}
-                    disabled={isOutOfStock}
+                    disabled={cannotBuy}
                     aria-label={`Quantity for ${product.name}`}
                   >
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
@@ -236,10 +322,16 @@ export function HomePages() {
                 <button
                   className="add-to-cart-button button-primary"
                   type="button"
-                  disabled={isOutOfStock || addingIds.has(product.id)}
+                  disabled={cannotBuy || addingIds.has(product.id)}
                   onClick={() => handleAddToCart(product.id)}
                 >
-                  {isOutOfStock ? 'Out of Stock' : addingIds.has(product.id) ? 'Adding...' : 'Add to Cart'}
+                  {isBlockedStatus
+                    ? avail
+                    : isOutOfStock
+                      ? 'Out of Stock'
+                      : addingIds.has(product.id)
+                        ? 'Adding...'
+                        : 'Add to Cart'}
                 </button>
               </div>
             );

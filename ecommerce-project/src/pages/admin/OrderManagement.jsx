@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
+import { OrdersDeliverySubNav } from './AdminSubNav.jsx';
 import { getAdminOrders, getErrorMessage } from '../../api.js';
 
 function formatMoney(cents) {
@@ -23,13 +24,19 @@ function badgeClass(status) {
     case 'Paid':
       return 'badge-green';
     case 'Shipped':
+    case 'Out for Delivery':
+    case 'Assigned for Delivery':
       return 'badge-purple';
-    case 'Processing':
     case 'Confirmed':
+    case 'Processing':
+    case 'Packed':
+    case 'Ready for Dispatch':
       return 'badge-blue';
     case 'Cancelled':
+    case 'Delivery Failed':
     case 'Failed':
       return 'badge-red';
+    case 'Returned':
     case 'Refunded':
       return 'badge-gray';
     default:
@@ -73,7 +80,8 @@ export function OrderManagement() {
 
   return (
     <AdminLayout title="Order Management">
-      <title>Orders | Admin Dashboard</title>
+      <title>Orders | Operations Portal</title>
+      <OrdersDeliverySubNav />
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
 
@@ -96,9 +104,14 @@ export function OrderManagement() {
               <option value="Pending">Pending</option>
               <option value="Confirmed">Confirmed</option>
               <option value="Processing">Processing</option>
-              <option value="Shipped">Shipped</option>
+              <option value="Packed">Packed</option>
+              <option value="Ready for Dispatch">Ready for Dispatch</option>
+              <option value="Assigned for Delivery">Assigned for Delivery</option>
+              <option value="Out for Delivery">Out for Delivery</option>
               <option value="Delivered">Delivered</option>
+              <option value="Delivery Failed">Delivery Failed</option>
               <option value="Cancelled">Cancelled</option>
+              <option value="Returned">Returned</option>
             </select>
           </div>
         </div>
@@ -118,6 +131,7 @@ export function OrderManagement() {
                   <th>Total</th>
                   <th>Order Status</th>
                   <th>Payment</th>
+                  <th>Courier</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -141,6 +155,7 @@ export function OrderManagement() {
                         {o.paymentStatus}
                       </span>
                     </td>
+                    <td>{o.deliveryAssignment?.driver?.fullName || 'Unassigned'}</td>
                     <td>
                       <Link to={`/admin/orders/${o.id}`} className="admin-btn admin-btn-secondary">
                         View / Manage

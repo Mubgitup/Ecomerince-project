@@ -31,11 +31,13 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login({
-        email: email.trim(),
+        identifier: email.trim(),
         password,
         rememberMe
       });
-      if (user.role === 'admin' && redirectTo === '/') {
+      if (user.mustChangePassword) {
+        navigate('/admin/settings', { replace: true });
+      } else if (user.role !== 'customer' && redirectTo === '/') {
         navigate('/admin', { replace: true });
       } else {
         navigate(redirectTo, { replace: true });

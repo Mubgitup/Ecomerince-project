@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AdminLayout } from './AdminLayout.jsx';
+import { getBusinessReports, getErrorMessage } from '../../api.js';
+
+function formatMoney(cents) {
+  return `$${((cents || 0) / 100).toFixed(2)}`;
+}
+
+export function ReportsPage() {
+  const [range, setRange] = useState('all');
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getBusinessReports({ range });
+      setReport(res);
+      setError('');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to generate business reports.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [range]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <AdminLayout title="Reports & Analytics">
+      <title>Reports | Operations Portal</title>
+
+      <div className="admin-toolbar">
+        <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>
+          Real-time reports scoped to your department permissions.
+        </p>
+        <select className="admin-select" value={range} onChange={(e) => setRange(e.target.value)}>
+          <option value="all">All Time</option>
+          <option value="today">Today</option>
+          <option value="7d">Last 7 Days</option>
+          <option value="30d">Last 30 Days</option>
+          <option value="month">This Month</option>
+        </select>
+      </div>
+
+      {error && <div className="auth-alert auth-alert-error">{error}</div>}
+
+      {loading ? (
+        <div className="admin-stats-grid">{[1, 2, 3, 4].map((n) => <div key={n} className="admin-skeleton" />)}</div>
+      ) : report && (
+        <>
+          {report.revenue && (
+            <div className="admin-stats-grid">
+              <div className="admin-stat-card">
+                <div className="admin-stat-label">Gross Sales</div>
+                <div className="admin-stat-value">{formatMoney(report.revenue.grossSalesCents)}</div>
+              </div>
+              <div className="admin-stat-card">
+                <div className="admin-stat-label">Processed Refunds</div>
+                <div className="admin-stat-value">{formatMoney(report.revenue.processedRefundsCents)}</div>
+              </div>
+              <div className="admin-stat-card">
+                <div className="admin-stat-label">Net Revenue</div>
+                <div className="admin-stat-value">{formatMoney(report.revenue.netRevenueCents)}</div>
+              </div>
+              <div className="admin-stat-card">
+                <div className="admin-stat-label">Unpaid Order Value</div>
+                <div className="admin-stat-value">{formatMoney(report.revenue.unpaidOrderValueCents)}</div>
+              </div>
+            </div>
+          )}
+
+          <div className="admin-two-col">
+            {report.orders && (
+              <div className="admin-card">
+                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Orders Breakdown ({report.orders.total})</h3>
+                <table className="admin-table">
+                  <thead><tr><th>Status</th><th>Count</th></tr></thead>
+                  <tbody>
+                    {Object.entries(report.orders.byStatus || {}).map(([k, v]) => (
+                      <tr key={k}><td>{k}</td><td><strong>{v}</strong></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {report.payments && (
+              <div className="admin-card">
+                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Payments Breakdown ({report.payments.total})</h3>
+                <table className="admin-table">
+                  <thead><tr><th>Status</th><th>Count</th></tr></thead>
+                  <tbody>
+                    {Object.entries(report.payments.byStatus || {}).map(([k, v]) => (
+                      <tr key={k}><td>{k}</td><td><strong>{v}</strong></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="admin-two-col">
+            {(report.inventory || report.deliveries) && (
+              <div className="admin-card">
+                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Inventory &amp; Deliveries</h3>
+                <p style={{ fontSize: '14px', lineHeight: 1.8, color: '#334155' }}>
+                  {report.inventory && (
+                    <>
+                      <strong>Total Products:</strong> {report.inventory.totalProducts} ({report.inventory.activeProducts} active)<br />
+                      <strong>Low Stock:</strong> {report.inventory.lowStock} &middot; <strong>Out of Stock:</strong> {report.inventory.outOfStock}<br />
+                    </>
+                  )}
+                  {report.deliveries && (
+                    <>
+                      <strong>Total Deliveries:</strong> {report.deliveries.total}<br />
+                      <strong>Delivered:</strong> {report.deliveries.delivered} &middot; <strong>In Progress:</strong> {report.deliveries.inProgress} &middot; <strong>Failed:</strong> {report.deliveries.failed}
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {(report.support || report.employees) && (
+              <div className="admin-card">
+                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Support &amp; Workforce</h3>
+                <p style={{ fontSize: '14px', lineHeight: 1.8, color: '#334155' }}>
+                  {report.support && (
+                    <>
+                      <strong>Support Tickets:</strong> {report.support.totalTickets}<br />
+                    </>
+                  )}
+                  {report.employees && (
+                    <>
+                      <strong>Employees &amp; Managers:</strong> {report.employees.activeStaff} active / {report.employees.totalStaff} total
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </AdminLayout>
+  );
+}

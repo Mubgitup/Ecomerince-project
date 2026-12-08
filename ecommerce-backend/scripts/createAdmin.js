@@ -1,6 +1,7 @@
 import readline from 'readline';
 import bcrypt from 'bcryptjs';
 import { sequelize, User } from '../models/index.js';
+import { ensureRbacSeeded, resolveRoleId } from '../services/rbacService.js';
 
 function parseArgs(argv) {
   const args = {};
@@ -82,6 +83,8 @@ async function main() {
 
   try {
     await sequelize.authenticate();
+    await sequelize.sync();
+    await ensureRbacSeeded();
 
     let fullName = args.name ? String(args.name).trim() : '';
     let email = args.email ? String(args.email).trim().toLowerCase() : '';
@@ -122,15 +125,17 @@ async function main() {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
+    const superAdminRoleId = await resolveRoleId('super_admin');
     const admin = await User.create({
       fullName,
       email,
       passwordHash,
-      role: 'admin',
+      role: 'super_admin',
+      roleId: superAdminRoleId,
       accountStatus: 'active'
     });
 
-    console.log(`Admin account created successfully for ${admin.email} (id: ${admin.id}).`);
+    console.log(`Super Admin account created successfully for ${admin.email} (id: ${admin.id}).`);
     process.exit(0);
   } catch (err) {
     rl.close();

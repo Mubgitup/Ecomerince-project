@@ -3,16 +3,35 @@ import './header.css';
 import { Link, useNavigate } from 'react-router';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { BellIcon } from './Icons.jsx';
+import { getNotifications } from '../api.js';
 
 export function Header({ onSearch, searchTerm = '' }) {
   const { totalQuantity } = useCart();
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, isAuthenticated, isStaff, logout } = useAuth();
   const [draftSearchTerm, setDraftSearchTerm] = useState(searchTerm);
+  const [unreadCount, setUnreadCount] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
     setDraftSearchTerm(searchTerm);
   }, [searchTerm]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    let ignore = false;
+    getNotifications()
+      .then((res) => {
+        if (!ignore) setUnreadCount(res?.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [isAuthenticated]);
 
   function handleSearchSubmit() {
     if (onSearch) {
@@ -53,7 +72,7 @@ export function Header({ onSearch, searchTerm = '' }) {
         <input
           className="search-bar"
           type="text"
-          placeholder="Search"
+          placeholder="Search products, brands, keywords..."
           value={draftSearchTerm}
           onChange={(event) => setDraftSearchTerm(event.target.value)}
         />
@@ -64,14 +83,23 @@ export function Header({ onSearch, searchTerm = '' }) {
       </form>
 
       <div className="right-section">
+        <Link className="orders-link header-link hide-on-small" to="/support">
+          <span className="orders-text">Support</span>
+        </Link>
+
         {isAuthenticated ? (
           <>
-            {isAdmin && (
+            {isStaff && (
               <Link className="auth-header-link header-link admin-pill-link" to="/admin">
-                <span className="auth-sub-text">Manage</span>
-                <span className="orders-text">Admin</span>
+                <span className="auth-sub-text">Portal</span>
+                <span className="orders-text">Manage</span>
               </Link>
             )}
+
+            <Link className="header-link header-bell-link" to="/notifications" title="Notifications">
+              <BellIcon size={18} />
+              {unreadCount > 0 && <span className="header-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+            </Link>
 
             <Link className="auth-header-link header-link" to="/account">
               <span className="auth-sub-text">Hello, {firstName}</span>

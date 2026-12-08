@@ -1,0 +1,48 @@
+import express from 'express';
+import { requirePermission } from '../middleware/auth.js';
+import { uploadProductImage } from '../middleware/upload.js';
+import {
+  listStoreProducts,
+  createStoreProduct,
+  updateStoreProduct,
+  deleteStoreProduct,
+  listPriceChangeRequests,
+  proposePriceChange,
+  reviewPriceChange,
+  listInventoryAndMovements,
+  adjustInventory,
+  listCategories,
+  createCategory
+} from '../controllers/storeController.js';
+
+const router = express.Router();
+
+function handleUpload(req, res, next) {
+  const contentType = req.headers['content-type'] || '';
+  if (!contentType.includes('multipart/form-data')) {
+    return next();
+  }
+  return uploadProductImage.single('imageFile')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Invalid image upload.' });
+    }
+    return next();
+  });
+}
+
+router.get('/categories', requirePermission('products.read', 'inventory.read'), listCategories);
+router.post('/categories', requirePermission('products.write'), createCategory);
+
+router.get('/products', requirePermission('products.read', 'inventory.read'), listStoreProducts);
+router.post('/products', requirePermission('products.write'), handleUpload, createStoreProduct);
+router.put('/products/:id', requirePermission('products.write'), handleUpload, updateStoreProduct);
+router.delete('/products/:id', requirePermission('products.delete'), deleteStoreProduct);
+
+router.get('/pricing', requirePermission('prices.propose', 'prices.approve', 'prices.override', 'products.read'), listPriceChangeRequests);
+router.post('/pricing/propose', requirePermission('prices.propose', 'prices.approve', 'prices.override'), proposePriceChange);
+router.post('/pricing/:id/review', requirePermission('prices.approve', 'prices.override'), reviewPriceChange);
+
+router.get('/inventory', requirePermission('inventory.read', 'products.read'), listInventoryAndMovements);
+router.put('/inventory/:id', requirePermission('inventory.adjust'), adjustInventory);
+
+export default router;

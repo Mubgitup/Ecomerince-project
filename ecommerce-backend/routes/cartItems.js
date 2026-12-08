@@ -53,7 +53,11 @@ router.post('/', async (req, res, next) => {
       return res.status(404).json({ error: 'Product not found or unavailable.' });
     }
 
-    if (product.stockQuantity <= 0) {
+    if (product.availabilityStatus === 'Coming Soon' || product.availabilityStatus === 'Discontinued' || product.availabilityStatus === 'Inactive') {
+      return res.status(400).json({ error: `${product.name} is currently "${product.availabilityStatus}" and cannot be purchased.` });
+    }
+
+    if (product.stockQuantity <= 0 && !product.allowBackorder) {
       return res.status(400).json({ error: `${product.name} is currently out of stock.` });
     }
 
@@ -63,7 +67,7 @@ router.post('/', async (req, res, next) => {
     });
 
     const newQuantity = (cartItem ? cartItem.quantity : 0) + parsedQty;
-    if (newQuantity > product.stockQuantity) {
+    if (newQuantity > product.stockQuantity && !product.allowBackorder) {
       return res.status(400).json({
         error: `Only ${product.stockQuantity} unit(s) of "${product.name}" available in stock.`
       });
@@ -116,7 +120,7 @@ router.put('/:productId', async (req, res, next) => {
       if (!product) {
         return res.status(404).json({ error: 'Product is no longer available.' });
       }
-      if (parsedQty > product.stockQuantity) {
+      if (parsedQty > product.stockQuantity && !product.allowBackorder) {
         return res.status(400).json({
           error: `Only ${product.stockQuantity} unit(s) available in stock.`
         });

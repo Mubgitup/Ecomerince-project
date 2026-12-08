@@ -20,8 +20,15 @@ router.get('/', async (req, res, next) => {
       const deliveryOption = await DeliveryOption.findByPk(item.deliveryOptionId);
       if (!product || !deliveryOption) continue;
 
+      const unitPrice =
+        product.discountPriceCents !== null &&
+        product.discountPriceCents !== undefined &&
+        product.discountPriceCents < product.priceCents
+          ? product.discountPriceCents
+          : product.priceCents;
+
       totalItems += item.quantity;
-      productCostCents += product.priceCents * item.quantity;
+      productCostCents += unitPrice * item.quantity;
       shippingCostCents += deliveryOption.priceCents;
     }
 

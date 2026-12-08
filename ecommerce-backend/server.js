@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 
 import { env } from './config/env.js';
 import { sequelize, Product, DeliveryOption } from './models/index.js';
+import { ensureRbacSeeded } from './services/rbacService.js';
 import { attachCurrentUser } from './middleware/auth.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { apiLimiter } from './middleware/rateLimiters.js';
@@ -16,6 +17,12 @@ import { apiLimiter } from './middleware/rateLimiters.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import adminRoutes from './routes/admin.js';
+import storeRoutes from './routes/store.js';
+import financeRoutes from './routes/finance.js';
+import deliveryRoutes from './routes/delivery.js';
+import supportRoutes from './routes/support.js';
+import notificationRoutes from './routes/notifications.js';
+import managementRoutes from './routes/management.js';
 import productRoutes from './routes/products.js';
 import deliveryOptionRoutes from './routes/deliveryOptions.js';
 import cartItemRoutes from './routes/cartItems.js';
@@ -100,7 +107,7 @@ app.use(
 app.use(attachCurrentUser);
 app.use('/api', csrfProtection);
 
-// Serve product & UI images
+// Serve product & delivery evidence images
 app.use('/images', express.static(path.join(__dirname, 'images')));
 
 // API Routes
@@ -116,6 +123,12 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/store', storeRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/delivery', deliveryRoutes);
+app.use('/api/support', supportRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/management', managementRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/delivery-options', deliveryOptionRoutes);
 app.use('/api/cart-items', cartItemRoutes);
@@ -152,10 +165,11 @@ app.use((err, req, res, next) => {
 });
 /* eslint-enable no-unused-vars */
 
-// Connect to MySQL and initialize schema safely (never force: true)
+// Connect to MySQL and initialize schema & RBAC safely (never force: true)
 try {
   await sequelize.authenticate();
   await sequelize.sync();
+  await ensureRbacSeeded();
 
   const deliveryCount = await DeliveryOption.count();
   if (deliveryCount === 0) {
@@ -170,6 +184,7 @@ try {
         ...product,
         stockQuantity: 100,
         lowStockThreshold: 10,
+        availabilityStatus: 'In Stock',
         isActive: true,
         description: product.description || '',
         createdAt: new Date(timestamp + index),
@@ -183,7 +198,7 @@ try {
     console.log(`Server is running on http://localhost:${PORT} (MySQL: ${env.db.name})`);
   });
 } catch (err) {
-  console.error('Failed to start server. Ensure XAMPP MySQL is running and run `npm run db:migrate`.');
+  console.error('Failed to start server. Ensure XAMPP MySQL is running and run `npm run db:migrate:enterprise`.');
   console.error(err.message || err);
   process.exit(1);
 }

@@ -1,4 +1,5 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_REGEX = /^[a-z0-9._-]{3,40}$/i;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function sanitizeText(value, maxLength = 255) {
@@ -10,6 +11,11 @@ export function isValidEmail(email) {
   if (typeof email !== 'string') return false;
   const normalized = email.trim().toLowerCase();
   return normalized.length <= 191 && EMAIL_REGEX.test(normalized);
+}
+
+export function isValidUsername(username) {
+  if (typeof username !== 'string') return false;
+  return USERNAME_REGEX.test(username.trim());
 }
 
 export function validatePasswordStrength(password) {

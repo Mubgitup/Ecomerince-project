@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
+import { StoreSubNav } from './AdminSubNav.jsx';
 import {
   getAdminCategories,
   getAdminProducts,
@@ -8,18 +9,25 @@ import {
   updateAdminProduct,
   getErrorMessage
 } from '../../api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 export function ProductForm() {
   const { id } = useParams();
   const isEditing = Boolean(id);
   const navigate = useNavigate();
+  const { isSuperAdmin, hasAnyPermission } = useAuth();
+  const canEditPriceDirectly = !isEditing || isSuperAdmin || hasAnyPermission('prices.approve', 'prices.override');
 
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
   const [description, setDescription] = useState('');
   const [priceDollars, setPriceDollars] = useState('');
+  const [discountPriceDollars, setDiscountPriceDollars] = useState('');
   const [stockQuantity, setStockQuantity] = useState('50');
   const [lowStockThreshold, setLowStockThreshold] = useState('10');
+  const [availabilityStatus, setAvailabilityStatus] = useState('In Stock');
+  const [allowBackorder, setAllowBackorder] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [keywords, setKeywords] = useState('');
   const [imagePath, setImagePath] = useState('');
@@ -43,10 +51,18 @@ export function ProductForm() {
             return;
           }
           setName(found.name || '');
+          setBrand(found.brand || '');
           setDescription(found.description || '');
           setPriceDollars(((found.priceCents || 0) / 100).toFixed(2));
+          setDiscountPriceDollars(
+            found.discountPriceCents !== null && found.discountPriceCents !== undefined
+              ? (found.discountPriceCents / 100).toFixed(2)
+              : ''
+          );
           setStockQuantity(String(found.stockQuantity ?? 0));
           setLowStockThreshold(String(found.lowStockThreshold ?? 10));
+          setAvailabilityStatus(found.availabilityStatus || 'In Stock');
+          setAllowBackorder(Boolean(found.allowBackorder));
           setCategoryId(found.categoryId || '');
           setKeywords(Array.isArray(found.keywords) ? found.keywords.join(', ') : '');
           setImagePath(found.image || '');
@@ -90,6 +106,12 @@ export function ProductForm() {
     }
     const priceCents = Math.round(parsedDollars * 100);
 
+    const parsedDisc = discountPriceDollars.trim() === '' ? null : Number(discountPriceDollars);
+    if (parsedDisc !== null && (Number.isNaN(parsedDisc) || parsedDisc < 0)) {
+      setError('Discount price must be 0 or greater.');
+      return;
+    }
+
     const parsedStock = Number(stockQuantity);
     if (!Number.isInteger(parsedStock) || parsedStock < 0) {
       setError('Stock quantity must be a whole number 0 or greater.');
@@ -111,10 +133,18 @@ export function ProductForm() {
     try {
       const formData = new FormData();
       formData.append('name', name.trim());
+      formData.append('brand', brand.trim());
       formData.append('description', description.trim());
-      formData.append('priceCents', String(priceCents));
+      if (canEditPriceDirectly) {
+        formData.append('priceCents', String(priceCents));
+        formData.append('discountPriceCents', parsedDisc === null ? '' : String(Math.round(parsedDisc * 100)));
+      }
       formData.append('stockQuantity', String(parsedStock));
       formData.append('lowStockThreshold', String(parsedThreshold));
+      formData.append('availabilityStatus', availabilityStatus);
+      if (isSuperAdmin) {
+        formData.append('allowBackorder', String(allowBackorder));
+      }
       formData.append('categoryId', categoryId);
       formData.append('keywords', keywords.trim());
       formData.append('isActive', String(isActive));
@@ -139,7 +169,8 @@ export function ProductForm() {
 
   return (
     <AdminLayout title={isEditing ? 'Edit Product' : 'Add Product'}>
-      <title>{isEditing ? 'Edit Product' : 'Add Product'} | Admin Dashboard</title>
+      <title>{isEditing ? 'Edit Product' : 'Add Product'} | Operations Portal</title>
+      <StoreSubNav />
 
       <div style={{ marginBottom: '14px' }}>
         <Link to="/admin/products" className="auth-link">&larr; Back to Products</Link>
@@ -153,27 +184,27 @@ export function ProductForm() {
         ) : (
           <form onSubmit={handleSubmit} noValidate>
             <div className="admin-form-grid">
-              <div className="form-field admin-form-full">
+              <div className="form-field">
                 <label className="form-label" htmlFor="pf-name">Product Name</label>
-                <input
-                  id="pf-name"
-                  className="form-input"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
+                <input id="pf-name" className="form-input" type="text" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
 
               <div className="form-field">
-                <label className="form-label" htmlFor="pf-price">Price (USD)</label>
+                <label className="form-label" htmlFor="pf-brand">Brand (optional)</label>
+                <input id="pf-brand" className="form-input" type="text" value={brand} onChange={(e) => setBrand(e.target.value)} />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pf-price">
+                  Regular Price (USD) {!canEditPriceDirectly && '(Propose changes in Price Control)'}
+                </label>
                 <input
                   id="pf-price"
                   className="form-input"
                   type="number"
                   step="0.01"
                   min="0"
-                  placeholder="19.99"
+                  disabled={!canEditPriceDirectly}
                   value={priceDollars}
                   onChange={(e) => setPriceDollars(e.target.value)}
                   required
@@ -181,80 +212,62 @@ export function ProductForm() {
               </div>
 
               <div className="form-field">
+                <label className="form-label" htmlFor="pf-disc">Discount Price (USD, optional)</label>
+                <input
+                  id="pf-disc"
+                  className="form-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  disabled={!canEditPriceDirectly}
+                  value={discountPriceDollars}
+                  onChange={(e) => setDiscountPriceDollars(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
                 <label className="form-label" htmlFor="pf-category">Category</label>
-                <select
-                  id="pf-category"
-                  className="form-select"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                >
+                <select id="pf-category" className="form-select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                   <option value="">Uncategorized</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="pf-avail">Availability Status</label>
+                <select id="pf-avail" className="form-select" value={availabilityStatus} onChange={(e) => setAvailabilityStatus(e.target.value)}>
+                  <option value="In Stock">In Stock</option>
+                  <option value="Low Stock">Low Stock</option>
+                  <option value="Out of Stock">Out of Stock</option>
+                  <option value="Coming Soon">Coming Soon</option>
+                  <option value="Discontinued">Discontinued</option>
+                  <option value="Inactive">Inactive</option>
                 </select>
               </div>
 
               <div className="form-field">
                 <label className="form-label" htmlFor="pf-stock">Stock Quantity</label>
-                <input
-                  id="pf-stock"
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={stockQuantity}
-                  onChange={(e) => setStockQuantity(e.target.value)}
-                  required
-                />
+                <input id="pf-stock" className="form-input" type="number" min="0" step="1" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} required />
               </div>
 
               <div className="form-field">
                 <label className="form-label" htmlFor="pf-threshold">Low-Stock Alert Threshold</label>
-                <input
-                  id="pf-threshold"
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(e.target.value)}
-                  required
-                />
+                <input id="pf-threshold" className="form-input" type="number" min="0" step="1" value={lowStockThreshold} onChange={(e) => setLowStockThreshold(e.target.value)} required />
               </div>
 
               <div className="form-field admin-form-full">
                 <label className="form-label" htmlFor="pf-desc">Description</label>
-                <textarea
-                  id="pf-desc"
-                  className="form-textarea"
-                  placeholder="Detailed product description..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
+                <textarea id="pf-desc" className="form-textarea" value={description} onChange={(e) => setDescription(e.target.value)} />
               </div>
 
               <div className="form-field admin-form-full">
                 <label className="form-label" htmlFor="pf-keywords">Search Keywords (comma-separated)</label>
-                <input
-                  id="pf-keywords"
-                  className="form-input"
-                  type="text"
-                  placeholder="cotton, apparel, shirts"
-                  value={keywords}
-                  onChange={(e) => setKeywords(e.target.value)}
-                />
+                <input id="pf-keywords" className="form-input" type="text" value={keywords} onChange={(e) => setKeywords(e.target.value)} />
               </div>
 
               <div className="form-field">
                 <label className="form-label" htmlFor="pf-file">Upload Product Image (JPG/PNG/WEBP, max 2MB)</label>
-                <input
-                  id="pf-file"
-                  className="form-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleFileChange}
-                />
+                <input id="pf-file" className="form-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} />
               </div>
 
               <div className="form-field">
@@ -263,7 +276,6 @@ export function ProductForm() {
                   id="pf-imgpath"
                   className="form-input"
                   type="text"
-                  placeholder="images/products/example.jpg"
                   value={imagePath}
                   onChange={(e) => {
                     setImagePath(e.target.value);
@@ -277,23 +289,21 @@ export function ProductForm() {
               {previewUrl && (
                 <div className="form-field admin-form-full">
                   <span className="form-label">Image Preview</span>
-                  <img
-                    src={previewUrl}
-                    alt="Preview"
-                    style={{ width: '120px', height: '120px', objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px' }}
-                  />
+                  <img src={previewUrl} alt="Preview" style={{ width: '120px', height: '120px', objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px' }} />
                 </div>
               )}
 
               <div className="form-field admin-form-full">
                 <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={isActive}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                  />
+                  <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
                   <span>Product is active and visible on the storefront</span>
                 </label>
+                {isSuperAdmin && (
+                  <label className="checkbox-label" style={{ marginTop: '8px' }}>
+                    <input type="checkbox" checked={allowBackorder} onChange={(e) => setAllowBackorder(e.target.checked)} />
+                    <span>Allow backorders when stock is 0 (Owner override)</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -301,9 +311,7 @@ export function ProductForm() {
               <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
                 {saving ? 'Saving...' : isEditing ? 'Update Product' : 'Create Product'}
               </button>
-              <Link to="/admin/products" className="admin-btn admin-btn-secondary">
-                Cancel
-              </Link>
+              <Link to="/admin/products" className="admin-btn admin-btn-secondary">Cancel</Link>
             </div>
           </form>
         )}

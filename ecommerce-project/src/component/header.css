@@ -148,6 +148,28 @@
   font-family: inherit;
 }
 
+.header .header-bell-link {
+  position: relative;
+  padding: 6px 8px;
+}
+
+.header .header-bell-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
 .header .cart-link {
   color: white;
   display: flex;

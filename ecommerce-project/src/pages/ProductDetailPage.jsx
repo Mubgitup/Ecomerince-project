@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Header } from '../component/header.jsx';
-import { getProduct, getErrorMessage } from '../api.js';
+import { getProduct, getRelatedProducts, getErrorMessage } from '../api.js';
 import { useCart } from '../context/CartContext.jsx';
 import './HomePages.css';
 
@@ -13,6 +13,7 @@ export function ProductDetailPage() {
   const { productId } = useParams();
   const { addToCart } = useCart();
   const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -25,9 +26,13 @@ export function ProductDetailPage() {
     async function load() {
       setLoading(true);
       try {
-        const data = await getProduct(productId);
+        const [data, relData] = await Promise.all([
+          getProduct(productId),
+          getRelatedProducts(productId).catch(() => [])
+        ]);
         if (!ignore) {
           setProduct(data);
+          setRelated(Array.isArray(relData) ? relData : []);
           setError('');
         }
       } catch (err) {
@@ -44,8 +49,17 @@ export function ProductDetailPage() {
     };
   }, [productId]);
 
+  const stock = product?.stockQuantity ?? 0;
+  const avail = product?.availabilityStatus || 'In Stock';
+  const isBlocked = avail === 'Coming Soon' || avail === 'Discontinued' || (stock <= 0 && !product?.allowBackorder);
+  const hasDiscount =
+    product &&
+    product.discountPriceCents !== null &&
+    product.discountPriceCents !== undefined &&
+    product.discountPriceCents < product.priceCents;
+
   async function handleAdd() {
-    if (!product || adding || product.stockQuantity <= 0) return;
+    if (!product || adding || isBlocked) return;
     setAdding(true);
     setCartFeedback('');
     const result = await addToCart(product.id, quantity);
@@ -62,7 +76,7 @@ export function ProductDetailPage() {
     <>
       <title>{product ? `${product.name} | Ecommerce Project` : 'Product Details'}</title>
       <Header />
-      <div className="home-page" style={{ maxWidth: '1000px', margin: '84px auto 60px', padding: '0 20px' }}>
+      <div className="home-page" style={{ maxWidth: '1040px', margin: '84px auto 60px', padding: '0 20px' }}>
         <div style={{ marginBottom: '18px' }}>
           <Link to="/" className="link-primary" style={{ textDecoration: 'none', fontWeight: 500 }}>
             &larr; Back to products
@@ -78,86 +92,155 @@ export function ProductDetailPage() {
         )}
 
         {!loading && product && (
-          <div className="product-detail-card">
-            <div className="product-detail-image-box">
-              <img
-                src={`/${product.image.replace(/^\//, '')}`}
-                alt={product.name}
-                className="product-detail-image"
-              />
-            </div>
-
-            <div className="product-detail-info">
-              {product.category && (
-                <span className="product-detail-category">{product.category.name}</span>
-              )}
-              <h1 className="product-detail-title">{product.name}</h1>
-
-              <div className="product-rating-container">
+          <>
+            <div className="product-detail-card">
+              <div className="product-detail-image-box">
                 <img
-                  className="product-rating-stars"
-                  src={`/images/ratings/rating-${Math.round((product.rating?.stars || 4.5)) * 10}.png`}
-                  alt={`${product.rating?.stars || 4.5} stars`}
+                  src={`/${String(product.image || '').replace(/^\//, '')}`}
+                  alt={product.name}
+                  className="product-detail-image"
                 />
-                <div className="product-rating-count link-primary">
-                  {product.rating?.count ?? 0} reviews
+              </div>
+
+              <div className="product-detail-info">
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                  {product.category && (
+                    <span className="product-detail-category">{product.category.name}</span>
+                  )}
+                  {product.brand && (
+                    <span className="product-detail-category" style={{ background: '#f1f5f9', color: '#334155' }}>
+                      Brand: {product.brand}
+                    </span>
+                  )}
                 </div>
-              </div>
 
-              <div className="product-detail-price">{formatPrice(product.priceCents)}</div>
+                <h1 className="product-detail-title">{product.name}</h1>
 
-              <div className="product-detail-stock">
-                {product.stockQuantity === 0 ? (
-                  <span className="stock-pill stock-out">Out of Stock</span>
-                ) : product.stockQuantity <= (product.lowStockThreshold || 10) ? (
-                  <span className="stock-pill stock-low">Only {product.stockQuantity} left in stock</span>
-                ) : (
-                  <span className="stock-pill stock-in">In Stock ({product.stockQuantity} available)</span>
-                )}
-              </div>
+                <div className="product-rating-container">
+                  <img
+                    className="product-rating-stars"
+                    src={`/images/ratings/rating-${Math.round((product.rating?.stars || 4.5)) * 10}.png`}
+                    alt={`${product.rating?.stars || 4.5} stars`}
+                  />
+                  <div className="product-rating-count link-primary">
+                    {product.rating?.count ?? 0} reviews
+                  </div>
+                </div>
 
-              <p className="product-detail-description">
-                {product.description || 'Quality everyday item ready for fast delivery.'}
-              </p>
+                <div className="product-detail-price">
+                  {hasDiscount ? (
+                    <>
+                      <span className="product-discount-price">{formatPrice(product.discountPriceCents)}</span>
+                      <span className="product-original-price" style={{ fontSize: '16px' }}>
+                        {formatPrice(product.priceCents)}
+                      </span>
+                    </>
+                  ) : (
+                    formatPrice(product.priceCents)
+                  )}
+                </div>
 
-              {cartFeedback && (
-                <p style={{ color: '#dc2626', fontSize: '14px', marginBottom: '10px' }} role="alert">
-                  {cartFeedback}
+                <div className="product-detail-stock">
+                  {avail === 'Coming Soon' || avail === 'Discontinued' ? (
+                    <span className="stock-pill stock-low">{avail}</span>
+                  ) : stock <= 0 ? (
+                    <span className="stock-pill stock-out">
+                      {product.allowBackorder ? 'Available on Backorder' : 'Out of Stock'}
+                    </span>
+                  ) : stock <= (product.lowStockThreshold || 10) ? (
+                    <span className="stock-pill stock-low">Low Stock ({stock} left)</span>
+                  ) : (
+                    <span className="stock-pill stock-in">In Stock ({stock} available)</span>
+                  )}
+                </div>
+
+                <p className="product-detail-description">
+                  {product.description || 'Quality everyday item ready for fast delivery.'}
                 </p>
-              )}
 
-              <div className="product-detail-actions">
-                <select
-                  value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                  disabled={product.stockQuantity === 0}
-                  aria-label="Select quantity"
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-                    .filter((n) => n <= Math.max(1, product.stockQuantity))
-                    .map((n) => (
-                      <option key={n} value={n}>{n}</option>
-                    ))}
-                </select>
+                {cartFeedback && (
+                  <p style={{ color: '#dc2626', fontSize: '14px', marginBottom: '10px' }} role="alert">
+                    {cartFeedback}
+                  </p>
+                )}
 
-                <button
-                  type="button"
-                  className="button-primary product-detail-add-btn"
-                  disabled={adding || product.stockQuantity === 0}
-                  onClick={handleAdd}
-                >
-                  {product.stockQuantity === 0 ? 'Out of Stock' : adding ? 'Adding...' : 'Add to Cart'}
-                </button>
-              </div>
+                <div className="product-detail-actions">
+                  <select
+                    value={quantity}
+                    onChange={(e) => setQuantity(Number(e.target.value))}
+                    disabled={isBlocked}
+                    aria-label="Select quantity"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                      .filter((n) => product.allowBackorder || n <= Math.max(1, stock))
+                      .map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                  </select>
 
-              {added && (
-                <div className="added-to-cart" style={{ opacity: 1, marginTop: '12px', color: '#198754' }}>
-                  <img src="/images/icons/checkmark.png" alt="Added" />
-                  Added to cart
+                  <button
+                    type="button"
+                    className="button-primary product-detail-add-btn"
+                    disabled={adding || isBlocked}
+                    onClick={handleAdd}
+                  >
+                    {isBlocked ? avail : adding ? 'Adding...' : 'Add to Cart'}
+                  </button>
                 </div>
-              )}
+
+                {added && (
+                  <div className="added-to-cart" style={{ opacity: 1, marginTop: '12px', color: '#198754' }}>
+                    <img src="/images/icons/checkmark.png" alt="Added" />
+                    Added to cart
+                  </div>
+                )}
+
+                <div style={{ marginTop: '18px' }}>
+                  <Link
+                    to={`/support?category=Product&productId=${encodeURIComponent(product.id)}`}
+                    className="link-primary"
+                    style={{ fontSize: '14px', textDecoration: 'none' }}
+                  >
+                    Have a question about this product? Ask Support &rarr;
+                  </Link>
+                </div>
+              </div>
             </div>
-          </div>
+
+            {related.length > 0 && (
+              <div style={{ marginTop: '36px' }}>
+                <h2 style={{ fontSize: '20px', marginBottom: '14px' }}>Related Products</h2>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '16px' }}>
+                  {related.map((rel) => (
+                    <Link
+                      key={rel.id}
+                      to={`/products/${rel.id}`}
+                      style={{
+                        border: '1px solid rgb(235, 235, 235)',
+                        borderRadius: '8px',
+                        padding: '14px',
+                        textDecoration: 'none',
+                        color: 'inherit',
+                        background: '#ffffff'
+                      }}
+                    >
+                      <div style={{ height: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>
+                        <img
+                          src={`/${String(rel.image || '').replace(/^\//, '')}`}
+                          alt={rel.name}
+                          style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                        />
+                      </div>
+                      <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '6px' }}>{rel.name}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 700, color: '#198754' }}>
+                        {formatPrice(rel.discountPriceCents && rel.discountPriceCents < rel.priceCents ? rel.discountPriceCents : rel.priceCents)}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

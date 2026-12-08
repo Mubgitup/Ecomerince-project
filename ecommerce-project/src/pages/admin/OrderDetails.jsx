@@ -2,14 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
 import { getAdminOrder, updateAdminOrderStatus, getErrorMessage } from '../../api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 const TRANSITIONS = {
   Pending: ['Pending', 'Confirmed', 'Processing', 'Cancelled'],
-  Confirmed: ['Confirmed', 'Processing', 'Shipped', 'Cancelled'],
-  Processing: ['Processing', 'Shipped', 'Delivered', 'Cancelled'],
-  Shipped: ['Shipped', 'Delivered'],
-  Delivered: ['Delivered'],
-  Cancelled: ['Cancelled']
+  Confirmed: ['Confirmed', 'Processing', 'Packed', 'Cancelled'],
+  Processing: ['Processing', 'Packed', 'Cancelled'],
+  Packed: ['Packed', 'Ready for Dispatch', 'Cancelled'],
+  'Ready for Dispatch': ['Ready for Dispatch', 'Assigned for Delivery'],
+  'Assigned for Delivery': ['Assigned for Delivery', 'Out for Delivery', 'Delivery Failed'],
+  'Out for Delivery': ['Out for Delivery', 'Delivery Failed'],
+  'Delivery Failed': ['Delivery Failed', 'Assigned for Delivery', 'Returned', 'Cancelled'],
+  Delivered: ['Delivered', 'Returned'],
+  Cancelled: ['Cancelled'],
+  Returned: ['Returned']
 };
 
 function formatMoney(cents) {
@@ -18,9 +24,12 @@ function formatMoney(cents) {
 
 export function OrderDetails() {
   const { id } = useParams();
+  const { hasAnyPermission } = useAuth();
+  const canManageOrders = hasAnyPermission('orders.manage');
+
   const [order, setOrder] = useState(null);
   const [orderStatus, setOrderStatus] = useState('Pending');
-  const [paymentStatus, setPaymentStatus] = useState('Pending');
+  const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +44,6 @@ export function OrderDetails() {
         if (!ignore) {
           setOrder(res);
           setOrderStatus(res.orderStatus || 'Pending');
-          setPaymentStatus(res.paymentStatus || 'Pending');
           setError('');
         }
       } catch (err) {
@@ -59,12 +67,12 @@ export function OrderDetails() {
     try {
       const updated = await updateAdminOrderStatus(order.id, {
         orderStatus,
-        paymentStatus
+        reason: reason.trim()
       });
       setOrder(updated);
       setOrderStatus(updated.orderStatus);
-      setPaymentStatus(updated.paymentStatus);
-      setSuccess('Order statuses updated successfully.');
+      setReason('');
+      setSuccess('Order status updated and recorded in history.');
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to update order status.'));
     } finally {
@@ -76,7 +84,7 @@ export function OrderDetails() {
 
   return (
     <AdminLayout title="Order Details">
-      <title>Order Details | Admin Dashboard</title>
+      <title>Order Details | Operations Portal</title>
 
       <div style={{ marginBottom: '14px' }}>
         <Link to="/admin/orders" className="auth-link">&larr; Back to Orders</Link>
@@ -97,9 +105,11 @@ export function OrderDetails() {
               <p style={{ fontSize: '14px', color: '#475569', lineHeight: 1.7 }}>
                 <strong>Placed:</strong> {new Date(Number(order.orderTimeMs)).toLocaleString()}<br />
                 <strong>Total Cost:</strong> {formatMoney(order.totalCostCents)}<br />
+                <strong>Payment:</strong> {order.paymentStatus} ({order.paymentMethod || 'Cash on Delivery'})<br />
                 <strong>Customer:</strong> {order.user?.fullName || order.deliveryName || 'Legacy / Guest'} ({order.user?.email || 'N/A'})<br />
                 <strong>Delivery Phone:</strong> {order.deliveryPhone || order.user?.phone || 'N/A'}<br />
                 <strong>Delivery Address:</strong> {order.deliveryAddress || order.user?.shippingAddress || 'N/A'}<br />
+                <strong>Assigned Courier:</strong> {order.deliveryAssignment?.driver?.fullName || 'Not assigned yet'}<br />
                 {order.deliveryNotes && (
                   <>
                     <strong>Notes:</strong> {order.deliveryNotes}
@@ -110,42 +120,44 @@ export function OrderDetails() {
 
             <div className="admin-card">
               <div className="admin-card-header">
-                <h3 className="admin-card-title">Update Status</h3>
+                <h3 className="admin-card-title">Order Lifecycle Control</h3>
               </div>
-              <form className="auth-form" onSubmit={handleSave}>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="od-status">Order Lifecycle Status</label>
-                  <select
-                    id="od-status"
-                    className="admin-select"
-                    value={orderStatus}
-                    onChange={(e) => setOrderStatus(e.target.value)}
-                  >
-                    {allowedStatuses.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label className="form-label" htmlFor="od-payment">Payment Status (Independent)</label>
-                  <select
-                    id="od-payment"
-                    className="admin-select"
-                    value={paymentStatus}
-                    onChange={(e) => setPaymentStatus(e.target.value)}
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Failed">Failed</option>
-                    <option value="Refunded">Refunded</option>
-                  </select>
-                </div>
-
-                <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-                  {saving ? 'Updating...' : 'Save Order Changes'}
-                </button>
-              </form>
+              {canManageOrders ? (
+                <form className="auth-form" onSubmit={handleSave}>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="od-status">Next Allowed Order Status</label>
+                    <select
+                      id="od-status"
+                      className="admin-select"
+                      value={orderStatus}
+                      onChange={(e) => setOrderStatus(e.target.value)}
+                    >
+                      {allowedStatuses.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="od-reason">Notes / Reason</label>
+                    <input
+                      id="od-reason"
+                      className="admin-input"
+                      type="text"
+                      placeholder="Packed by warehouse, confirmed payment..."
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </div>
+                  <p className="field-hint">
+                    Note: Marking Delivered requires Delivery OTP verification in Delivery Portal. Payments are verified separately in Finance.
+                  </p>
+                  <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
+                    {saving ? 'Updating...' : 'Update Order Status'}
+                  </button>
+                </form>
+              ) : (
+                <p style={{ fontSize: '14px', color: '#64748b' }}>Read-only view for your role.</p>
+              )}
             </div>
           </div>
 
@@ -184,6 +196,28 @@ export function OrderDetails() {
               </table>
             </div>
           </div>
+
+          {Array.isArray(order.statusHistory) && order.statusHistory.length > 0 && (
+            <div className="admin-card">
+              <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Order Status History</h3>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Previous</th><th>New</th><th>Changed By</th><th>Reason</th><th>Time</th></tr></thead>
+                  <tbody>
+                    {order.statusHistory.map((h) => (
+                      <tr key={h.id}>
+                        <td>{h.previousStatus || '—'}</td>
+                        <td><strong>{h.newStatus}</strong></td>
+                        <td>{h.actor?.fullName || 'Customer / System'}</td>
+                        <td>{h.reason || '—'}</td>
+                        <td>{new Date(h.createdAt).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </>
       )}
     </AdminLayout>

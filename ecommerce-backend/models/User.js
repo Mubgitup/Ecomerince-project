@@ -11,6 +11,11 @@ export const User = sequelize.define('User', {
     type: DataTypes.STRING(120),
     allowNull: false
   },
+  username: {
+    type: DataTypes.STRING(60),
+    allowNull: true,
+    unique: true
+  },
   email: {
     type: DataTypes.STRING(191),
     allowNull: false,
@@ -23,10 +28,19 @@ export const User = sequelize.define('User', {
     type: DataTypes.STRING(255),
     allowNull: false
   },
+  mustChangePassword: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
   role: {
-    type: DataTypes.ENUM('customer', 'admin'),
+    type: DataTypes.STRING(50),
     allowNull: false,
     defaultValue: 'customer'
+  },
+  roleId: {
+    type: DataTypes.UUID,
+    allowNull: true
   },
   accountStatus: {
     type: DataTypes.ENUM('active', 'suspended'),
@@ -39,6 +53,10 @@ export const User = sequelize.define('User', {
   },
   shippingAddress: {
     type: DataTypes.TEXT,
+    allowNull: true
+  },
+  lastLoginAt: {
+    type: DataTypes.DATE(3),
     allowNull: true
   },
   createdAt: {
@@ -59,15 +77,23 @@ export const User = sequelize.define('User', {
 });
 
 User.prototype.toSafeJSON = function toSafeJSON() {
-  return {
+  const safe = {
     id: this.id,
     fullName: this.fullName,
+    username: this.username || null,
     email: this.email,
+    mustChangePassword: Boolean(this.mustChangePassword),
     role: this.role,
+    roleId: this.roleId || null,
     accountStatus: this.accountStatus,
     phone: this.phone || '',
     shippingAddress: this.shippingAddress || '',
+    lastLoginAt: this.lastLoginAt || null,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt
   };
+  if (this.employeeProfile) {
+    safe.employeeProfile = this.employeeProfile;
+  }
+  return safe;
 };

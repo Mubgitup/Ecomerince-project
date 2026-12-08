@@ -58,7 +58,13 @@ npm install
 # Create MySQL tables and safely migrate existing SQLite records
 npm run db:migrate
 
-# Create your first administrator account interactively (no hardcoded passwords)
+# Run non-destructive enterprise RBAC, pricing, finance, delivery & support schema upgrade
+npm run db:migrate:enterprise
+
+# Seed the 5 initial management accounts idempotently (owner, storemanager, orderdeliverymanager, financemanager, supportmanager)
+npm run seed:managers
+
+# Or create an additional Business Owner / Super Admin account interactively
 npm run create-admin
 ```
 

@@ -6,12 +6,13 @@ import { getErrorMessage } from '../../api.js';
 import '../auth/AuthPages.css';
 
 export function AdminLoginPage() {
-  const { loginAdmin, logout } = useAuth();
+  const { login, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = location.state?.from || '/admin';
+  const reloginBanner = location.state?.message || '';
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -21,22 +22,26 @@ export function AdminLoginPage() {
     event.preventDefault();
     setError('');
 
-    if (!email.trim() || !password) {
-      setError('Administrator email and password are required.');
+    if (!identifier.trim() || !password) {
+      setError('Username or email and password are required.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const user = await loginAdmin({ email: email.trim(), password, rememberMe: false });
-      if (user.role !== 'admin') {
+      const user = await login({ identifier: identifier.trim(), password, rememberMe: false });
+      if (!user || user.role === 'customer') {
         await logout();
-        setError('Access denied. This portal is restricted to administrators.');
+        setError('Access denied. This portal is restricted to management and staff accounts.');
         return;
       }
-      navigate(redirectTo, { replace: true });
+      if (user.mustChangePassword) {
+        navigate('/admin/settings', { replace: true });
+      } else {
+        navigate(redirectTo, { replace: true });
+      }
     } catch (err) {
-      setError(getErrorMessage(err, 'Invalid administrator credentials.'));
+      setError(getErrorMessage(err, 'Invalid management credentials.'));
     } finally {
       setSubmitting(false);
     }
@@ -44,7 +49,7 @@ export function AdminLoginPage() {
 
   return (
     <>
-      <title>Admin Login | Ecommerce Project</title>
+      <title>Management Sign In | Ecommerce Project</title>
       <div className="auth-page" style={{ paddingTop: '64px' }}>
         <div className="auth-card">
           <div className="auth-brand-row">
@@ -52,11 +57,19 @@ export function AdminLoginPage() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px', color: '#0f2b27' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#ecfdf5', padding: '5px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700 }}>
-              <ShieldIcon size={15} /> Admin Portal
+              <ShieldIcon size={15} /> Business &amp; Management Portal
             </span>
           </div>
-          <h1 className="auth-title">Administrator Sign In</h1>
-          <p className="auth-subtitle">Sign in with an administrator account to manage products, orders, inventory, and customers.</p>
+          <h1 className="auth-title">Management Sign In</h1>
+          <p className="auth-subtitle">
+            Sign in with your username or email and password to access your authorized dashboard modules.
+          </p>
+
+          {reloginBanner && (
+            <div className="auth-alert auth-alert-success" role="status">
+              {reloginBanner}
+            </div>
+          )}
 
           {error && (
             <div className="auth-alert auth-alert-error" role="alert">
@@ -66,15 +79,15 @@ export function AdminLoginPage() {
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="form-field">
-              <label className="form-label" htmlFor="admin-email">Admin email</label>
+              <label className="form-label" htmlFor="admin-identifier">Username or Email</label>
               <input
-                id="admin-email"
+                id="admin-identifier"
                 className="form-input"
-                type="email"
-                autoComplete="email"
-                placeholder="admin@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                type="text"
+                autoComplete="username"
+                placeholder="owner or owner@ecommerce.local"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 required
               />
             </div>
@@ -87,7 +100,7 @@ export function AdminLoginPage() {
                   className="form-input"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  placeholder="Enter admin password"
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -104,7 +117,7 @@ export function AdminLoginPage() {
             </div>
 
             <button className="auth-submit-btn" type="submit" disabled={submitting}>
-              {submitting ? 'Signing in...' : 'Access Admin Dashboard'}
+              {submitting ? 'Signing in...' : 'Sign In to Portal'}
             </button>
           </form>
 

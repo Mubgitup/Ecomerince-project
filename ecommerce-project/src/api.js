@@ -72,9 +72,7 @@ export function getErrorMessage(error, fallback = 'Something went wrong. Please 
   return error?.response?.data?.error || error?.message || fallback;
 }
 
-/**
- * Auth API
- */
+/* Auth & Profile */
 export async function getMe() {
   const response = await api.get('/auth/me');
   return response.data;
@@ -87,11 +85,6 @@ export async function registerUser(payload) {
 
 export async function loginUser(payload) {
   const response = await api.post('/auth/login', payload);
-  return response.data;
-}
-
-export async function adminLoginUser(payload) {
-  const response = await api.post('/auth/admin/login', payload);
   return response.data;
 }
 
@@ -111,9 +104,6 @@ export async function resetPassword(payload) {
   return response.data;
 }
 
-/**
- * User Profile API
- */
 export async function getProfile() {
   const response = await api.get('/users/profile');
   return response.data;
@@ -129,13 +119,12 @@ export async function changePassword(payload) {
   return response.data;
 }
 
-/**
- * Products & Categories API
- */
-export async function getProducts(search = '', category = '') {
-  const params = {};
-  if (search) params.search = search;
-  if (category) params.category = category;
+/* Storefront Products */
+export async function getProducts(paramsOrSearch = '') {
+  const params =
+    typeof paramsOrSearch === 'string'
+      ? (paramsOrSearch ? { search: paramsOrSearch } : {})
+      : paramsOrSearch;
   const response = await api.get('/products', { params });
   return response.data;
 }
@@ -145,14 +134,17 @@ export async function getProduct(productId) {
   return response.data;
 }
 
+export async function getRelatedProducts(productId) {
+  const response = await api.get(`/products/${productId}/related`);
+  return response.data;
+}
+
 export async function getCategories() {
   const response = await api.get('/products/categories');
   return response.data;
 }
 
-/**
- * Cart Items API
- */
+/* Cart, Delivery Options, Payment Summary */
 export async function getCartItems(expand = '') {
   const params = expand ? { expand } : {};
   const response = await api.get('/cart-items', { params });
@@ -173,26 +165,18 @@ export async function deleteCartItem(productId) {
   await api.delete(`/cart-items/${productId}`);
 }
 
-/**
- * Delivery Options API
- */
 export async function getDeliveryOptions(expand = '') {
   const params = expand ? { expand } : {};
   const response = await api.get('/delivery-options', { params });
   return response.data;
 }
 
-/**
- * Payment Summary API
- */
 export async function getPaymentSummary() {
   const response = await api.get('/payment-summary');
   return response.data;
 }
 
-/**
- * Orders API
- */
+/* Customer Orders & Delivery Confirmation */
 export async function getOrders(expand = '') {
   const params = expand ? { expand } : {};
   const response = await api.get('/orders', { params });
@@ -210,54 +194,135 @@ export async function createOrder(deliveryInfo = {}) {
   return response.data;
 }
 
-/**
- * Admin API
- */
-export async function getAdminDashboard() {
-  const response = await api.get('/admin/dashboard');
+export async function cancelCustomerOrder(orderId, reason) {
+  const response = await api.post(`/orders/${orderId}/cancel`, { reason });
   return response.data;
 }
 
+export async function createRefundRequest(orderId, payload) {
+  const response = await api.post(`/orders/${orderId}/refund-request`, payload);
+  return response.data;
+}
+
+export async function customerConfirmDeliveryOtp(orderId, payload) {
+  const response = await api.post(`/delivery/orders/${orderId}/customer-confirm`, payload);
+  return response.data;
+}
+
+export async function createDeliveryDispute(orderId, payload) {
+  const response = await api.post(`/delivery/orders/${orderId}/dispute`, payload);
+  return response.data;
+}
+
+/* Support & Notifications */
+export async function getPublicBusinessInfo() {
+  const response = await api.get('/support/public-info');
+  return response.data;
+}
+
+export async function createSupportTicket(payload) {
+  const response = await api.post('/support/tickets', payload);
+  return response.data;
+}
+
+export async function getSupportTickets(params = {}) {
+  const response = await api.get('/support/tickets', { params });
+  return response.data;
+}
+
+export async function getSupportTicket(id) {
+  const response = await api.get(`/support/tickets/${id}`);
+  return response.data;
+}
+
+export async function addSupportMessage(id, payload) {
+  const response = await api.post(`/support/tickets/${id}/messages`, payload);
+  return response.data;
+}
+
+export async function manageSupportTicket(id, payload) {
+  const response = await api.put(`/support/tickets/${id}/manage`, payload);
+  return response.data;
+}
+
+export async function getSupportStaff() {
+  const response = await api.get('/support/staff');
+  return response.data;
+}
+
+export async function getNotifications() {
+  const response = await api.get('/notifications');
+  return response.data;
+}
+
+export async function markNotificationRead(id) {
+  const response = await api.put(`/notifications/${id}/read`);
+  return response.data;
+}
+
+export async function markAllNotificationsRead() {
+  const response = await api.put('/notifications/read-all');
+  return response.data;
+}
+
+/* Store, Pricing & Inventory */
 export async function getAdminCategories() {
-  const response = await api.get('/admin/categories');
+  const response = await api.get('/store/categories');
   return response.data;
 }
 
-export async function createAdminCategory(name) {
-  const response = await api.post('/admin/categories', { name });
+export async function createAdminCategory(payloadOrName) {
+  const body = typeof payloadOrName === 'string' ? { name: payloadOrName } : payloadOrName;
+  const response = await api.post('/store/categories', body);
   return response.data;
 }
 
 export async function getAdminProducts(params = {}) {
-  const response = await api.get('/admin/products', { params });
+  const response = await api.get('/store/products', { params });
   return response.data;
 }
 
 export async function createAdminProduct(data) {
-  const response = await api.post('/admin/products', data);
+  const response = await api.post('/store/products', data);
   return response.data;
 }
 
 export async function updateAdminProduct(id, data) {
-  const response = await api.put(`/admin/products/${id}`, data);
+  const response = await api.put(`/store/products/${id}`, data);
   return response.data;
 }
 
 export async function deleteAdminProduct(id) {
-  const response = await api.delete(`/admin/products/${id}`);
+  const response = await api.delete(`/store/products/${id}`);
+  return response.data;
+}
+
+export async function getPricingData() {
+  const response = await api.get('/store/pricing');
+  return response.data;
+}
+
+export async function proposePriceChange(payload) {
+  const response = await api.post('/store/pricing/propose', payload);
+  return response.data;
+}
+
+export async function reviewPriceChange(id, payload) {
+  const response = await api.post(`/store/pricing/${id}/review`, payload);
   return response.data;
 }
 
 export async function getAdminInventory(params = {}) {
-  const response = await api.get('/admin/inventory', { params });
+  const response = await api.get('/store/inventory', { params });
   return response.data;
 }
 
 export async function updateAdminInventory(id, payload) {
-  const response = await api.put(`/admin/inventory/${id}`, payload);
+  const response = await api.put(`/store/inventory/${id}`, payload);
   return response.data;
 }
 
+/* Orders Management & Customers */
 export async function getAdminOrders(params = {}) {
   const response = await api.get('/admin/orders', { params });
   return response.data;
@@ -285,6 +350,159 @@ export async function getAdminCustomer(id) {
 
 export async function updateAdminCustomerStatus(id, accountStatus) {
   const response = await api.put(`/admin/customers/${id}/status`, { accountStatus });
+  return response.data;
+}
+
+/* Finance & Refunds */
+export async function getFinancePayments(params = {}) {
+  const response = await api.get('/finance/payments', { params });
+  return response.data;
+}
+
+export async function verifyPayment(id, payload) {
+  const response = await api.post(`/finance/payments/${id}/verify`, payload);
+  return response.data;
+}
+
+export async function getFinanceRefunds() {
+  const response = await api.get('/finance/refunds');
+  return response.data;
+}
+
+export async function reviewRefundRequest(id, payload) {
+  const response = await api.post(`/finance/refunds/${id}/review`, payload);
+  return response.data;
+}
+
+/* Delivery & Proof of Delivery */
+export async function getDeliveryDrivers() {
+  const response = await api.get('/delivery/drivers');
+  return response.data;
+}
+
+export async function getDeliveryAssignments(params = {}) {
+  const response = await api.get('/delivery/assignments', { params });
+  return response.data;
+}
+
+export async function assignDeliveryDriver(orderId, payload) {
+  const response = await api.post(`/delivery/assignments/${orderId}/assign`, payload);
+  return response.data;
+}
+
+export async function updateDeliveryProgress(assignmentId, payload) {
+  const response = await api.put(`/delivery/assignments/${assignmentId}/progress`, payload);
+  return response.data;
+}
+
+export async function resendDeliveryOtp(assignmentId) {
+  const response = await api.post(`/delivery/assignments/${assignmentId}/resend-otp`);
+  return response.data;
+}
+
+export async function confirmDeliveryWithOtp(assignmentId, data) {
+  const response = await api.post(`/delivery/assignments/${assignmentId}/confirm-otp`, data);
+  return response.data;
+}
+
+export async function recordFailedDelivery(assignmentId, data) {
+  const response = await api.post(`/delivery/assignments/${assignmentId}/fail`, data);
+  return response.data;
+}
+
+export async function managerExceptionConfirm(assignmentId, data) {
+  const response = await api.post(`/delivery/assignments/${assignmentId}/exception-confirm`, data);
+  return response.data;
+}
+
+export async function getDeliveryDisputes() {
+  const response = await api.get('/delivery/disputes');
+  return response.data;
+}
+
+export async function resolveDeliveryDispute(id, payload) {
+  const response = await api.post(`/delivery/disputes/${id}/resolve`, payload);
+  return response.data;
+}
+
+/* Management, Organization, RBAC, Approvals, Reports, Logs & Settings */
+export async function getManagementDashboard(params = {}) {
+  const response = await api.get('/management/dashboard', { params });
+  return response.data;
+}
+
+export async function getAdminDashboard() {
+  const response = await api.get('/admin/dashboard');
+  return response.data;
+}
+
+export async function getOwnerDashboard(params = {}) {
+  const response = await api.get('/management/owner-dashboard', { params });
+  return response.data;
+}
+
+export async function getManagerDashboard() {
+  const response = await api.get('/management/manager-dashboard');
+  return response.data;
+}
+
+export async function getEmployees(params = {}) {
+  const response = await api.get('/management/employees', { params });
+  return response.data;
+}
+
+export async function createEmployee(payload) {
+  const response = await api.post('/management/employees', payload);
+  return response.data;
+}
+
+export async function updateEmployee(id, payload) {
+  const response = await api.put(`/management/employees/${id}`, payload);
+  return response.data;
+}
+
+export async function resetEmployeePassword(id, newPassword) {
+  const response = await api.post(`/management/employees/${id}/reset-password`, { newPassword });
+  return response.data;
+}
+
+export async function getRolesAndPermissions() {
+  const response = await api.get('/management/roles');
+  return response.data;
+}
+
+export async function updateRolePermissions(roleId, permissionCodes) {
+  const response = await api.put(`/management/roles/${roleId}/permissions`, { permissionCodes });
+  return response.data;
+}
+
+export async function getApprovals(params = {}) {
+  const response = await api.get('/management/approvals', { params });
+  return response.data;
+}
+
+export async function reviewApproval(id, payload) {
+  const response = await api.post(`/management/approvals/${id}/review`, payload);
+  return response.data;
+}
+
+export async function getBusinessReports(params = {}) {
+  const response = await api.get('/management/reports', { params });
+  return response.data;
+}
+
+export async function getActivityLogs(params = {}) {
+  const response = await api.get('/management/activity-logs', { params });
+  return response.data;
+}
+
+export async function getBusinessSettings() {
+  const response = await api.get('/management/settings');
+  return response.data;
+}
+
+export async function updateBusinessSetting(key, settingValue) {
+  const response = await api.put(`/management/settings/${key}`, { settingValue });
   return response.data;
 }
 

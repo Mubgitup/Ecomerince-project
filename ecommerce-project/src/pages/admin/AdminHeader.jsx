@@ -1,9 +1,24 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { MenuIcon } from '../../component/Icons.jsx';
+import { BellIcon, MenuIcon } from '../../component/Icons.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { getNotifications } from '../../api.js';
 
 export function AdminHeader({ title, onMenuClick }) {
-  const { user } = useAuth();
+  const { user, roleLabel } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let ignore = false;
+    getNotifications()
+      .then((res) => {
+        if (!ignore) setUnreadCount(res?.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   return (
     <header className="admin-topbar">
@@ -20,11 +35,17 @@ export function AdminHeader({ title, onMenuClick }) {
       </div>
 
       <div className="admin-topbar-right">
+        <Link to="/notifications" className="admin-store-link" title="Notifications">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <BellIcon size={16} />
+            {unreadCount > 0 ? `${unreadCount} New` : 'Alerts'}
+          </span>
+        </Link>
         <Link to="/" className="admin-store-link">
-          View Storefront
+          Storefront
         </Link>
         <div className="admin-user-chip">
-          {user?.fullName || 'Administrator'}
+          {user?.fullName || 'Staff'} &middot; {roleLabel}
         </div>
       </div>
     </header>

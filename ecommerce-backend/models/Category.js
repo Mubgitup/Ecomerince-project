@@ -17,6 +17,10 @@ export const Category = sequelize.define('Category', {
     allowNull: false,
     unique: true
   },
+  parentId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
   createdAt: {
     type: DataTypes.DATE(3)
   },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
+import { StoreSubNav } from './AdminSubNav.jsx';
 import {
   getAdminProducts,
   getAdminCategories,
@@ -78,6 +79,7 @@ export function ProductManagement() {
   return (
     <AdminLayout title="Product Management">
       <title>Products | Admin Dashboard</title>
+      <StoreSubNav />
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}

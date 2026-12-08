@@ -20,14 +20,26 @@ export function ProtectedRoute({ children }) {
   return children;
 }
 
-export function AdminProtectedRoute({ children }) {
-  const { isAuthenticated, isAdmin, authLoading } = useAuth();
+export function AdminProtectedRoute({
+  children,
+  requiredPermissions = [],
+  requireOwner = false,
+  allowPasswordChange = false
+}) {
+  const {
+    isAuthenticated,
+    isStaff,
+    isSuperAdmin,
+    mustChangePassword,
+    hasAnyPermission,
+    authLoading
+  } = useAuth();
   const location = useLocation();
 
   if (authLoading) {
     return (
       <div style={{ padding: '48px', textAlign: 'center', color: '#555' }}>
-        Verifying administrator access...
+        Verifying staff authorization...
       </div>
     );
   }
@@ -36,8 +48,20 @@ export function AdminProtectedRoute({ children }) {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (!isAdmin) {
+  if (!isStaff) {
     return <Navigate to="/" replace />;
+  }
+
+  if (mustChangePassword && !allowPasswordChange) {
+    return <Navigate to="/admin/settings" replace />;
+  }
+
+  if (requireOwner && !isSuperAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (requiredPermissions.length > 0 && !hasAnyPermission(...requiredPermissions)) {
+    return <Navigate to="/admin" replace />;
   }
 
   return children;

@@ -1,6 +1,15 @@
 import { DataTypes } from 'sequelize';
 import { sequelize } from './db.js';
 
+export const AVAILABILITY_STATUSES = [
+  'In Stock',
+  'Low Stock',
+  'Out of Stock',
+  'Coming Soon',
+  'Discontinued',
+  'Inactive'
+];
+
 export const Product = sequelize.define('Product', {
   id: {
     type: DataTypes.UUID,
@@ -15,6 +24,10 @@ export const Product = sequelize.define('Product', {
     type: DataTypes.STRING(255),
     allowNull: false
   },
+  brand: {
+    type: DataTypes.STRING(120),
+    allowNull: true
+  },
   description: {
     type: DataTypes.TEXT,
     allowNull: false,
@@ -28,6 +41,13 @@ export const Product = sequelize.define('Product', {
   priceCents: {
     type: DataTypes.INTEGER,
     allowNull: false,
+    validate: {
+      min: 0
+    }
+  },
+  discountPriceCents: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
     validate: {
       min: 0
     }
@@ -47,6 +67,16 @@ export const Product = sequelize.define('Product', {
     validate: {
       min: 0
     }
+  },
+  availabilityStatus: {
+    type: DataTypes.STRING(40),
+    allowNull: false,
+    defaultValue: 'In Stock'
+  },
+  allowBackorder: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   },
   isActive: {
     type: DataTypes.BOOLEAN,

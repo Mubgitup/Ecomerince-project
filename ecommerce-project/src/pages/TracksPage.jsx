@@ -14,19 +14,34 @@ function formatDate(timeMs) {
   });
 }
 
-function getProgressPercent(orderStatus) {
+const TIMELINE_STEPS = [
+  'Order Placed',
+  'Order Confirmed',
+  'Payment Confirmed',
+  'Processing',
+  'Packed',
+  'Assigned for Delivery',
+  'Out for Delivery',
+  'Delivered'
+];
+
+function computeReachedStepIndex(orderStatus, paymentStatus) {
   switch (orderStatus) {
     case 'Delivered':
-      return 100;
-    case 'Shipped':
-      return 66;
+      return 7;
+    case 'Out for Delivery':
+      return 6;
+    case 'Assigned for Delivery':
+    case 'Ready for Dispatch':
+      return 5;
+    case 'Packed':
+      return 4;
     case 'Processing':
+      return 3;
     case 'Confirmed':
-      return 35;
-    case 'Cancelled':
-      return 0;
+      return paymentStatus === 'Paid' ? 2 : 1;
     default:
-      return 20;
+      return paymentStatus === 'Paid' ? 2 : 0;
   }
 }
 
@@ -34,17 +49,11 @@ export function TrackingOrders() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const [trackingState, setTrackingState] = useState(location.state || null);
-  const [loading, setLoading] = useState(!location.state && Boolean(searchParams.get('orderId')));
+  const [loading, setLoading] = useState(Boolean(searchParams.get('orderId')));
 
   useEffect(() => {
     const orderId = searchParams.get('orderId');
     const productId = searchParams.get('productId');
-
-    if (location.state) {
-      setTrackingState(location.state);
-      setLoading(false);
-      return;
-    }
 
     if (!orderId) {
       setLoading(false);
@@ -55,12 +64,15 @@ export function TrackingOrders() {
     async function loadFromOrder() {
       try {
         const order = await getOrder(orderId, 'products');
-        const matched = (order.products || []).find((p) => String(p.productId) === String(productId))
-          || (order.products || [])[0];
+        const matched =
+          (order.products || []).find((p) => String(p.productId) === String(productId)) ||
+          (order.products || [])[0];
         if (!ignore && matched) {
           setTrackingState({
             orderId: order.id,
             orderStatus: order.orderStatus || 'Pending',
+            paymentStatus: order.paymentStatus || 'Pending',
+            statusHistory: order.statusHistory || [],
             productId: matched.productId,
             quantity: matched.quantity,
             estimatedDeliveryTimeMs: matched.estimatedDeliveryTimeMs,
@@ -68,7 +80,7 @@ export function TrackingOrders() {
           });
         }
       } catch {
-        if (!ignore) setTrackingState(null);
+        // Keep location.state if fetch fails
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -78,13 +90,13 @@ export function TrackingOrders() {
     return () => {
       ignore = true;
     };
-  }, [location.state, searchParams]);
+  }, [searchParams]);
 
   const orderStatus = trackingState?.orderStatus || 'Pending';
-  const progress = getProgressPercent(orderStatus);
-  const isDelivered = orderStatus === 'Delivered';
-  const isShipped = orderStatus === 'Shipped';
-  const isPreparing = !isDelivered && !isShipped;
+  const paymentStatus = trackingState?.paymentStatus || 'Pending';
+  const isException = ['Delivery Failed', 'Cancelled', 'Returned'].includes(orderStatus);
+  const reachedIndex = computeReachedStepIndex(orderStatus, paymentStatus);
+  const progressPercent = isException ? 100 : Math.round(((reachedIndex + 1) / TIMELINE_STEPS.length) * 100);
 
   return (
     <>
@@ -92,7 +104,7 @@ export function TrackingOrders() {
       <Header />
 
       <div className="tracking-page">
-        {loading ? (
+        {loading && !trackingState ? (
           <p>Loading tracking details...</p>
         ) : !trackingState || !trackingState.product ? (
           <div className="order-tracking">
@@ -110,17 +122,18 @@ export function TrackingOrders() {
             </Link>
 
             <div className="delivery-date">
-              {orderStatus === 'Cancelled'
-                ? 'Order Cancelled'
-                : isDelivered
+              {isException
+                ? `Status: ${orderStatus}`
+                : orderStatus === 'Delivered'
                   ? `Delivered on ${formatDate(trackingState.estimatedDeliveryTimeMs)}`
                   : `Arriving on ${formatDate(trackingState.estimatedDeliveryTimeMs)}`}
             </div>
 
             <div className="product-info">{trackingState.product.name}</div>
-
             <div className="product-info">Quantity: {trackingState.quantity}</div>
-            <div className="product-info">Status: {orderStatus}</div>
+            <div className="product-info">
+              Order Status: <strong>{orderStatus}</strong> &middot; Payment: <strong>{paymentStatus}</strong>
+            </div>
 
             <img
               className="product-image"
@@ -128,19 +141,56 @@ export function TrackingOrders() {
               alt={trackingState.product.name}
             />
 
-            <div className="progress-labels-container">
-              <div className={`progress-label ${isPreparing ? 'current-status' : ''}`}>Preparing</div>
-              <div className={`progress-label ${isShipped ? 'current-status' : ''}`}>Shipped</div>
-              <div className={`progress-label ${isDelivered ? 'current-status' : ''}`}>Delivered</div>
-            </div>
+            {isException && (
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px' }}>
+                This order is currently marked <strong>{orderStatus}</strong>. Check the status timeline below or contact Customer Support for assistance.
+              </div>
+            )}
 
-            <div className="progress-bar-container">
+            <div className="progress-bar-container" style={{ marginBottom: '18px' }}>
               <div
                 className="progress-bar"
-                style={{ width: `${progress}%` }}
+                style={{
+                  width: `${progressPercent}%`,
+                  backgroundColor: isException ? '#dc2626' : 'rgb(25, 135, 84)'
+                }}
                 aria-label="Shipping progress"
               ></div>
             </div>
+
+            <div className="tracking-steps-list">
+              {TIMELINE_STEPS.map((label, idx) => {
+                const isDone = !isException && idx <= reachedIndex;
+                const isCurrent = !isException && idx === reachedIndex;
+                const skipPaymentNote = label === 'Payment Confirmed' && paymentStatus !== 'Paid';
+                return (
+                  <div
+                    key={label}
+                    className={`tracking-step-item ${isDone ? 'step-done' : ''} ${isCurrent ? 'step-current' : ''}`}
+                  >
+                    <span className="tracking-step-dot" />
+                    <span>
+                      {label}
+                      {skipPaymentNote ? ' (Pending)' : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {Array.isArray(trackingState.statusHistory) && trackingState.statusHistory.length > 0 && (
+              <div style={{ marginTop: '28px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+                <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>Order Activity History</h3>
+                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '14px', color: '#475569', lineHeight: 1.7 }}>
+                  {trackingState.statusHistory.map((h) => (
+                    <li key={h.id}>
+                      <strong>{h.newStatus}</strong> &mdash; {new Date(h.createdAt).toLocaleString()}
+                      {h.reason ? ` (${h.reason})` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </div>

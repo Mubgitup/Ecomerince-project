@@ -31,6 +31,8 @@ export function Checkout() {
   const [deliveryPhone, setDeliveryPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Cash on Delivery');
+  const [paymentReference, setPaymentReference] = useState('');
 
   const navigate = useNavigate();
 
@@ -135,7 +137,9 @@ export function Checkout() {
         deliveryName: deliveryName.trim(),
         deliveryPhone: deliveryPhone.trim(),
         deliveryAddress: deliveryAddress.trim(),
-        deliveryNotes: deliveryNotes.trim()
+        deliveryNotes: deliveryNotes.trim(),
+        paymentMethod,
+        paymentReference: paymentReference.trim()
       });
       await loadCart();
       setPaymentSummary(null);
@@ -200,6 +204,13 @@ export function Checkout() {
                 return null;
               }
 
+              const effectivePrice =
+                product.discountPriceCents !== null &&
+                product.discountPriceCents !== undefined &&
+                product.discountPriceCents < product.priceCents
+                  ? product.discountPriceCents
+                  : product.priceCents;
+
               const selectedOption = deliveryOptions.find(
                 (option) => option.id === cartItem.deliveryOptionId
               );
@@ -219,7 +230,7 @@ export function Checkout() {
 
                     <div className="cart-item-details">
                       <div className="product-name">{product.name}</div>
-                      <div className="product-price">{formatPrice(product.priceCents)}</div>
+                      <div className="product-price">{formatPrice(effectivePrice)}</div>
                       <div className="product-quantity">
                         <span>
                           Quantity:{' '}
@@ -280,7 +291,7 @@ export function Checkout() {
 
             {cartItems.length > 0 && (
               <div className="cart-item-container checkout-delivery-card">
-                <div className="checkout-delivery-title">Delivery Information</div>
+                <div className="checkout-delivery-title">Delivery &amp; Payment Information</div>
                 {isAuthenticated ? (
                   <div className="checkout-delivery-fields">
                     <div className="checkout-field">
@@ -311,6 +322,28 @@ export function Checkout() {
                         value={deliveryAddress}
                         onChange={(e) => setDeliveryAddress(e.target.value)}
                         placeholder="Street address, city, postal code"
+                      />
+                    </div>
+                    <div className="checkout-field">
+                      <label htmlFor="chk-paymethod">Payment Method</label>
+                      <select
+                        id="chk-paymethod"
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value)}
+                      >
+                        <option value="Cash on Delivery">Cash on Delivery</option>
+                        <option value="Bank Transfer">Bank Transfer (Manual Verification)</option>
+                        <option value="Manual Verification">Manual Payment Verification</option>
+                      </select>
+                    </div>
+                    <div className="checkout-field">
+                      <label htmlFor="chk-payref">Payment Reference (if bank/manual)</label>
+                      <input
+                        id="chk-payref"
+                        type="text"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="Transfer receipt or reference ID"
                       />
                     </div>
                     <div className="checkout-field checkout-field-full">

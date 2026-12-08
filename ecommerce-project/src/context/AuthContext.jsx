@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import {
   getMe,
   loginUser,
-  adminLoginUser,
   registerUser,
   logoutUser,
   setCsrfToken
@@ -10,8 +9,26 @@ import {
 
 const AuthContext = createContext(null);
 
+export const ROLE_LABELS = {
+  super_admin: 'Business Owner / Super Admin',
+  admin: 'Business Owner / Super Admin',
+  store_manager: 'Store Manager',
+  order_delivery_manager: 'Order & Delivery Manager',
+  finance_manager: 'Finance Manager',
+  support_manager: 'Customer Support Manager',
+  general_manager: 'General Manager',
+  store_staff: 'Store Staff',
+  inventory_staff: 'Inventory Staff',
+  order_staff: 'Order Staff',
+  finance_staff: 'Finance Staff',
+  delivery_staff: 'Delivery Staff',
+  support_staff: 'Customer Support Staff',
+  customer: 'Customer'
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [permissions, setPermissions] = useState([]);
   const [authLoading, setAuthLoading] = useState(true);
 
   const refreshAuth = useCallback(async () => {
@@ -21,9 +38,11 @@ export function AuthProvider({ children }) {
         setCsrfToken(data.csrfToken);
       }
       setUser(data?.user || null);
+      setPermissions(Array.isArray(data?.permissions) ? data.permissions : []);
       return data?.user || null;
     } catch {
       setUser(null);
+      setPermissions([]);
       return null;
     } finally {
       setAuthLoading(false);
@@ -40,15 +59,7 @@ export function AuthProvider({ children }) {
       setCsrfToken(data.csrfToken);
     }
     setUser(data.user);
-    return data.user;
-  }
-
-  async function loginAdmin(credentials) {
-    const data = await adminLoginUser(credentials);
-    if (data?.csrfToken) {
-      setCsrfToken(data.csrfToken);
-    }
-    setUser(data.user);
+    setPermissions(Array.isArray(data?.permissions) ? data.permissions : []);
     return data.user;
   }
 
@@ -58,12 +69,31 @@ export function AuthProvider({ children }) {
       setCsrfToken(data.csrfToken);
     }
     setUser(data.user);
+    setPermissions(Array.isArray(data?.permissions) ? data.permissions : []);
     return data.user;
   }
 
   async function logout() {
     await logoutUser();
     setUser(null);
+    setPermissions([]);
+  }
+
+  const normalizedRole = user?.role === 'admin' ? 'super_admin' : (user?.role || null);
+  const isAuthenticated = Boolean(user);
+  const isSuperAdmin = normalizedRole === 'super_admin';
+  const isManager = ['general_manager', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager'].includes(normalizedRole);
+  const isStaff = Boolean(normalizedRole && normalizedRole !== 'customer');
+  const mustChangePassword = Boolean(user?.mustChangePassword);
+
+  function hasPermission(code) {
+    if (isSuperAdmin) return true;
+    return permissions.includes(code);
+  }
+
+  function hasAnyPermission(...codes) {
+    if (isSuperAdmin) return true;
+    return codes.some((c) => permissions.includes(c));
   }
 
   return (
@@ -71,12 +101,20 @@ export function AuthProvider({ children }) {
       value={{
         user,
         setUser,
+        permissions,
         authLoading,
-        isAuthenticated: Boolean(user),
-        isAdmin: user?.role === 'admin',
+        isAuthenticated,
+        mustChangePassword,
+        role: normalizedRole,
+        roleLabel: ROLE_LABELS[normalizedRole] || 'Guest',
+        isSuperAdmin,
+        isManager,
+        isStaff,
+        isAdmin: isStaff,
+        hasPermission,
+        hasAnyPermission,
         refreshAuth,
         login,
-        loginAdmin,
         register,
         logout
       }}

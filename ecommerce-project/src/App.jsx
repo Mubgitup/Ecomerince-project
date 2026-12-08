@@ -78,7 +78,7 @@ function App() {
           <Route path="/admin/orders" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderManagement /></AdminProtectedRoute>} />
           <Route path="/admin/orders/:id" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderDetails /></AdminProtectedRoute>} />
           <Route path="/admin/finance" element={<AdminProtectedRoute requiredPermissions={['payments.read', 'payments.verify', 'refunds.manage']}><FinanceManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/delivery" element={<AdminProtectedRoute requiredPermissions={['delivery.execute', 'delivery.assign', 'delivery.exception']}><DeliveryManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/delivery" element={<AdminProtectedRoute requiredPermissions={['delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read']}><DeliveryManagement /></AdminProtectedRoute>} />
           <Route path="/admin/support" element={<AdminProtectedRoute requiredPermissions={['support.read', 'support.reply', 'support.manage']}><SupportManagement /></AdminProtectedRoute>} />
           <Route path="/admin/customers" element={<AdminProtectedRoute requiredPermissions={['customers.read', 'customers.manage']}><CustomerManagement /></AdminProtectedRoute>} />
           <Route path="/admin/employees" element={<AdminProtectedRoute requiredPermissions={['employees.read', 'employees.manage']}><EmployeeManagement /></AdminProtectedRoute>} />

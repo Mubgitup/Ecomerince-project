@@ -23,10 +23,6 @@ export function AdminSidebar({ isOpen, onClose }) {
     navigate('/admin/login');
   }
 
-  const storeDefaultPath = hasAnyPermission('products.read', 'products.write')
-    ? '/admin/products'
-    : '/admin/inventory';
-
   const ordersDeliveryDefaultPath = hasAnyPermission('orders.read', 'orders.manage')
     ? '/admin/orders'
     : '/admin/delivery';
@@ -46,21 +42,27 @@ export function AdminSidebar({ isOpen, onClose }) {
       isMatch: (path) => path === '/admin'
     },
     {
-      to: storeDefaultPath,
+      to: '/admin/products',
       label: 'Store Management',
       icon: <PackageIcon />,
-      visible: !mustChangePassword && hasAnyPermission('products.read', 'products.write', 'inventory.read', 'inventory.adjust', 'prices.propose', 'prices.approve'),
+      visible: !mustChangePassword && hasAnyPermission('products.read', 'products.write', 'prices.propose', 'prices.approve'),
       isMatch: (path) =>
         path.startsWith('/admin/products') ||
         path.startsWith('/admin/categories') ||
-        path.startsWith('/admin/pricing') ||
-        path.startsWith('/admin/inventory')
+        path.startsWith('/admin/pricing')
+    },
+    {
+      to: '/admin/inventory',
+      label: 'Inventory Management',
+      icon: <PackageIcon />,
+      visible: !mustChangePassword && hasAnyPermission('inventory.read', 'inventory.adjust'),
+      isMatch: (path) => path.startsWith('/admin/inventory')
     },
     {
       to: ordersDeliveryDefaultPath,
       label: 'Orders & Deliveries',
       icon: <ShoppingBagIcon />,
-      visible: !mustChangePassword && hasAnyPermission('orders.read', 'orders.manage', 'delivery.execute', 'delivery.assign', 'delivery.exception'),
+      visible: !mustChangePassword && hasAnyPermission('orders.read', 'orders.manage', 'delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read'),
       isMatch: (path) => path.startsWith('/admin/orders') || path.startsWith('/admin/delivery')
     },
     {

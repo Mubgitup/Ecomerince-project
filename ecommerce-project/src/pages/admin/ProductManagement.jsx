@@ -10,12 +10,16 @@ import {
   deleteAdminProduct,
   getErrorMessage
 } from '../../api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 function formatMoney(cents) {
   return `$${((cents || 0) / 100).toFixed(2)}`;
 }
 
 export function ProductManagement() {
+  const { hasAnyPermission } = useAuth();
+  const canWriteProducts = hasAnyPermission('products.write');
+  const canDeleteProducts = hasAnyPermission('products.delete');
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
@@ -115,6 +119,12 @@ export function ProductManagement() {
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}
 
+      {!canWriteProducts && (
+        <div className="auth-alert" style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', marginBottom: '14px' }}>
+          <strong>Read-Only Product Catalog:</strong> Your role can inspect product pricing, availability, and stock levels, but only the Store Manager or Owner can modify products.
+        </div>
+      )}
+
       <div className="admin-card">
         <div className="admin-toolbar">
           <div className="admin-filters">
@@ -167,9 +177,11 @@ export function ProductManagement() {
             </select>
           </div>
 
-          <Link to="/admin/products/new" className="admin-btn admin-btn-primary">
-            + Add Product
-          </Link>
+          {canWriteProducts && (
+            <Link to="/admin/products/new" className="admin-btn admin-btn-primary">
+              + Add Product
+            </Link>
+          )}
         </div>
 
         {loading ? (
@@ -207,7 +219,14 @@ export function ProductManagement() {
                       </div>
                     </td>
                     <td>{p.category?.name || 'Uncategorized'}</td>
-                    <td>{formatMoney(p.priceCents)}</td>
+                    <td>
+                      {formatMoney(p.priceCents)}
+                      {p.discountPriceCents !== null && p.discountPriceCents !== undefined && p.discountPriceCents < p.priceCents && (
+                        <div style={{ fontSize: '11px', color: '#059669' }}>
+                          Promo: {formatMoney(p.discountPriceCents)}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <span
                         className={`admin-badge ${
@@ -218,8 +237,13 @@ export function ProductManagement() {
                               : 'badge-green'
                         }`}
                       >
-                        {p.stockQuantity}
+                        {p.stockQuantity} avail
                       </span>
+                      {(p.reservedQuantity || 0) > 0 && (
+                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
+                          {p.reservedQuantity} reserved
+                        </div>
+                      )}
                     </td>
                     <td>
                       <span className={`admin-badge ${p.isActive ? 'badge-green' : 'badge-gray'}`}>
@@ -228,12 +252,14 @@ export function ProductManagement() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <Link
-                          to={`/admin/products/${p.id}/edit`}
-                          className="admin-btn admin-btn-secondary"
-                        >
-                          Edit
-                        </Link>
+                        {canWriteProducts && (
+                          <Link
+                            to={`/admin/products/${p.id}/edit`}
+                            className="admin-btn admin-btn-secondary"
+                          >
+                            Edit
+                          </Link>
+                        )}
                         <button
                           type="button"
                           className="admin-btn admin-btn-secondary"
@@ -241,20 +267,24 @@ export function ProductManagement() {
                         >
                           History
                         </button>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary"
-                          onClick={() => handleToggleActive(p)}
-                        >
-                          {p.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-danger"
-                          onClick={() => setConfirmTarget(p)}
-                        >
-                          Delete
-                        </button>
+                        {canWriteProducts && (
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary"
+                            onClick={() => handleToggleActive(p)}
+                          >
+                            {p.isActive ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
+                        {canDeleteProducts && (
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-danger"
+                            onClick={() => setConfirmTarget(p)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

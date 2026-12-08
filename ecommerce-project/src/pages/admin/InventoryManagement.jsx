@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminLayout } from './AdminLayout.jsx';
 import { StoreSubNav } from './AdminSubNav.jsx';
-import { getAdminInventory, updateAdminInventory, getErrorMessage } from '../../api.js';
+import { getAdminInventory, updateAdminInventory, notifyStockShortage, getErrorMessage } from '../../api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 export function InventoryManagement() {
@@ -97,6 +97,17 @@ export function InventoryManagement() {
     }
   }
 
+  async function handleNotifyShortage(product) {
+    setError('');
+    setNotice('');
+    try {
+      const res = await notifyStockShortage(product.id, 'Reported via Inventory overview');
+      setNotice(res.message || `Notified Store Manager about "${product.name}".`);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to notify Store Manager.'));
+    }
+  }
+
   return (
     <AdminLayout title="Inventory & Stock Movements">
       <title>Inventory | Operations Portal</title>
@@ -104,6 +115,12 @@ export function InventoryManagement() {
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}
+
+      {!canAdjust && (
+        <div className="auth-alert" style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', marginBottom: '14px' }}>
+          <strong>Read-Only Inventory View:</strong> Only the Store Manager or Owner can modify stock quantities. Use &ldquo;Notify Store Manager&rdquo; on low-stock items if an order requires replenishment.
+        </div>
+      )}
 
       {summary && (
         <div className="admin-stats-grid">
@@ -166,8 +183,9 @@ export function InventoryManagement() {
                   <th>Product</th>
                   <th>Status</th>
                   <th>Stock</th>
+                  <th>Reserved</th>
                   <th>Threshold</th>
-                  {canAdjust && <th>Type</th>}
+                  {canAdjust ? <th>Type</th> : <th>Alert Store</th>}
                   {canAdjust && <th>Reason</th>}
                   {canAdjust && <th>Save</th>}
                 </tr>
@@ -197,6 +215,9 @@ export function InventoryManagement() {
                         />
                       </td>
                       <td>
+                        <span className="admin-badge badge-gray">{p.reservedQuantity || 0}</span>
+                      </td>
+                      <td>
                         <input
                           type="number"
                           min="0"
@@ -208,6 +229,21 @@ export function InventoryManagement() {
                           onChange={(e) => handleDraftChange(p.id, 'lowStockThreshold', e.target.value)}
                         />
                       </td>
+                      {!canAdjust && (
+                        <td>
+                          {(isOut || isLow) ? (
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-secondary"
+                              onClick={() => handleNotifyShortage(p)}
+                            >
+                              Notify Store Manager
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '12px', color: '#64748b' }}>Sufficient</span>
+                          )}
+                        </td>
+                      )}
                       {canAdjust && (
                         <td>
                           <select

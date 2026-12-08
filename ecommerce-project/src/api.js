@@ -332,6 +332,11 @@ export async function updateAdminInventory(id, payload) {
   return response.data;
 }
 
+export async function notifyStockShortage(id, note = '') {
+  const response = await api.post(`/store/inventory/${id}/notify-shortage`, { note });
+  return response.data;
+}
+
 /* Orders Management & Customers */
 export async function getAdminOrders(params = {}) {
   const response = await api.get('/admin/orders', { params });

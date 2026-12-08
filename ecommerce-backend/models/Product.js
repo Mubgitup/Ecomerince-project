@@ -60,6 +60,14 @@ export const Product = sequelize.define('Product', {
       min: 0
     }
   },
+  reservedQuantity: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+    validate: {
+      min: 0
+    }
+  },
   lowStockThreshold: {
     type: DataTypes.INTEGER,
     allowNull: false,

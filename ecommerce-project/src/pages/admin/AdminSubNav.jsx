@@ -42,7 +42,7 @@ export function OrdersDeliverySubNav() {
     <TabBar
       tabs={[
         { to: '/admin/orders', end: false, label: 'Customer Orders', visible: hasAnyPermission('orders.read', 'orders.manage') },
-        { to: '/admin/delivery', end: true, label: 'Deliveries & Proof of Delivery', visible: hasAnyPermission('delivery.execute', 'delivery.assign', 'delivery.exception') }
+        { to: '/admin/delivery', end: true, label: 'Deliveries & Proof of Delivery', visible: hasAnyPermission('delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read') }
       ]}
     />
   );

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { env } from './config/env.js';
 import { sequelize, Product, DeliveryOption } from './models/index.js';
 import { ensureRbacSeeded } from './services/rbacService.js';
+import { seedInitialManagementAccounts } from './scripts/seedManagementAccounts.js';
 import { attachCurrentUser } from './middleware/auth.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { apiLimiter } from './middleware/rateLimiters.js';
@@ -170,6 +171,7 @@ try {
   await sequelize.authenticate();
   await sequelize.sync();
   await ensureRbacSeeded();
+  await seedInitialManagementAccounts({ skipDbInit: true });
 
   const deliveryCount = await DeliveryOption.count();
   if (deliveryCount === 0) {

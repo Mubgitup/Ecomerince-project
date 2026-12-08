@@ -12,6 +12,7 @@ import {
   reviewPriceChange,
   listInventoryAndMovements,
   adjustInventory,
+  notifyStockShortage,
   listCategories,
   createCategory
 } from '../controllers/storeController.js';
@@ -46,5 +47,6 @@ router.post('/pricing/:id/review', requirePermission('prices.approve', 'prices.o
 
 router.get('/inventory', requirePermission('inventory.read', 'products.read'), listInventoryAndMovements);
 router.put('/inventory/:id', requirePermission('inventory.adjust'), adjustInventory);
+router.post('/inventory/:id/notify-shortage', requirePermission('inventory.read', 'orders.manage'), notifyStockShortage);
 
 export default router;

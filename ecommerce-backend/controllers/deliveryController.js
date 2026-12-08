@@ -9,6 +9,7 @@ import {
   Order,
   OrderItem,
   OrderStatusHistory,
+  Product,
   User,
   EmployeeProfile,
   ApprovalRequest
@@ -98,8 +99,9 @@ export async function listDeliveryAssignments(req, res, next) {
       req.userRole === 'super_admin' ||
       (req.userPermissions || []).includes('delivery.assign') ||
       (req.userPermissions || []).includes('delivery.exception');
+    const canReadAll = canManageAll || (req.userPermissions || []).includes('support.read');
 
-    const baseWhere = canManageAll ? {} : { deliveryUserId: req.user.id };
+    const baseWhere = canReadAll ? {} : { deliveryUserId: req.user.id };
     const search = sanitizeText(req.query.search || '', 100).toLowerCase();
     const statusFilter = sanitizeText(req.query.status || 'all', 40);
     const delayedOnly = req.query.delayed === 'true' || statusFilter === 'Delayed';
@@ -110,7 +112,7 @@ export async function listDeliveryAssignments(req, res, next) {
         {
           model: Order,
           as: 'order',
-          attributes: canManageAll
+          attributes: canReadAll
             ? undefined
             : ['id', 'orderTimeMs', 'orderStatus', 'deliveryName', 'deliveryAddress', 'deliveryPhone', 'deliveryNotes', 'shippingCents'],
           include: [{ model: OrderItem, as: 'items', attributes: ['id', 'productName', 'quantity', 'productImage'] }]
@@ -476,6 +478,17 @@ async function finalizeVerifiedDelivery({
 
     order.orderStatus = 'Delivered';
     await order.save({ transaction });
+
+    const deliveredItems = await OrderItem.findAll({ where: { orderId: order.id }, transaction });
+    for (const item of deliveredItems) {
+      if (item.productId) {
+        const prod = await Product.findByPk(item.productId, { transaction, lock: transaction.LOCK.UPDATE });
+        if (prod && prod.reservedQuantity > 0) {
+          prod.reservedQuantity = Math.max(0, prod.reservedQuantity - item.quantity);
+          await prod.save({ transaction });
+        }
+      }
+    }
 
     await OrderStatusHistory.create(
       {

@@ -204,6 +204,8 @@ export async function createCustomerOrder(req, res, next) {
             performedBy: req.user.id,
             transaction
           });
+          product.reservedQuantity = (product.reservedQuantity || 0) + item.quantity;
+          await product.save({ transaction });
         }
 
         orderItemsPayload.push({
@@ -389,6 +391,8 @@ export async function cancelCustomerOrder(req, res, next) {
               performedBy: req.user.id,
               transaction
             });
+            prod.reservedQuantity = Math.max(0, (prod.reservedQuantity || 0) - item.quantity);
+            await prod.save({ transaction });
           }
         }
       }
@@ -648,6 +652,8 @@ export async function updateManageOrderStatus(req, res, next) {
                 performedBy: req.user.id,
                 transaction
               });
+              prod.reservedQuantity = Math.max(0, (prod.reservedQuantity || 0) - item.quantity);
+              await prod.save({ transaction });
             }
           }
         }

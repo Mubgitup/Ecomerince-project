@@ -29,7 +29,9 @@ const FAILURE_REASONS = [
 export function DeliveryManagement() {
   const { hasAnyPermission } = useAuth();
   const canAssign = hasAnyPermission('delivery.assign');
+  const canExecute = hasAnyPermission('delivery.execute');
   const canException = hasAnyPermission('delivery.exception');
+  const canActOnDelivery = canAssign || canExecute || canException;
 
   const [assignments, setAssignments] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -215,6 +217,12 @@ export function DeliveryManagement() {
       {error && <div className="auth-alert auth-alert-error">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success">{notice}</div>}
 
+      {!canActOnDelivery && (
+        <div className="auth-alert" style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', marginBottom: '14px' }}>
+          <strong>Read-Only Delivery View:</strong> Your role can inspect delivery progress and attempt history, but only Order &amp; Delivery operations or Delivery Staff can modify assignments or statuses.
+        </div>
+      )}
+
       {!otpProviderConfigured && (
         <div className="auth-alert" style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', marginBottom: '14px' }}>
           <strong>Development OTP Notice:</strong> No external SMTP or SMS provider is configured in <code>.env</code>. Delivery OTPs are generated and stored hashed in MySQL; view test OTPs in the backend console output or use Manager Exception when authorized.
@@ -351,16 +359,16 @@ export function DeliveryManagement() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        {a.status === 'Assigned' && (
+                        {canActOnDelivery && a.status === 'Assigned' && (
                           <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleProgress(a.id, 'Accepted')}>Accept</button>
                         )}
-                        {(a.status === 'Assigned' || a.status === 'Accepted') && (
+                        {canActOnDelivery && (a.status === 'Assigned' || a.status === 'Accepted') && (
                           <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleProgress(a.id, 'Picked Up')}>Mark Picked Up</button>
                         )}
-                        {(a.status === 'Picked Up' || a.status === 'Delivery Attempted') && (
+                        {canActOnDelivery && (a.status === 'Picked Up' || a.status === 'Delivery Attempted') && (
                           <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleProgress(a.id, 'Out for Delivery')}>Out for Delivery (Issue OTP)</button>
                         )}
-                        {(a.status === 'Out for Delivery' || a.status === 'Delivery Attempted') && (
+                        {canActOnDelivery && (a.status === 'Out for Delivery' || a.status === 'Delivery Attempted') && (
                           <>
                             <button type="button" className="admin-btn admin-btn-primary" onClick={() => setOtpModal(a)}>Verify OTP</button>
                             <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleResendOtp(a.id)}>Resend OTP</button>

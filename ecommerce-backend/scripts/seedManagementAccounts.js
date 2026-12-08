@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { pathToFileURL } from 'url';
 import { Op } from 'sequelize';
 import { sequelize, User, EmployeeProfile } from '../models/index.js';
 import { ensureRbacSeeded, resolveRoleId } from '../services/rbacService.js';
@@ -57,25 +58,61 @@ const INITIAL_MANAGEMENT_ACCOUNTS = [
   }
 ];
 
-export async function seedInitialManagementAccounts() {
-  await sequelize.authenticate();
-  await sequelize.sync();
-  await ensureRbacSeeded();
+export async function seedInitialManagementAccounts({ skipDbInit = false } = {}) {
+  if (!skipDbInit) {
+    await sequelize.authenticate();
+    await sequelize.sync();
+    await ensureRbacSeeded();
+  }
 
   const results = [];
 
   for (const spec of INITIAL_MANAGEMENT_ACCOUNTS) {
+    const existingProfile = await EmployeeProfile.findOne({
+      where: { employeeCode: spec.employeeCode },
+      include: [{ model: User, as: 'user' }]
+    });
+
+    if (existingProfile?.user) {
+      results.push({
+        username: existingProfile.user.username || spec.username,
+        email: existingProfile.user.email,
+        role: existingProfile.user.role,
+        status: 'already_exists'
+      });
+      continue;
+    }
+
+    const expectedEmail = spec.email.toLowerCase();
+    const expectedUsername = spec.username.toLowerCase();
     const existing = await User.findOne({
       where: {
         [Op.or]: [
-          { email: spec.email.toLowerCase() },
-          { username: spec.username.toLowerCase() }
+          { email: expectedEmail },
+          { username: expectedUsername }
         ]
       }
     });
 
     if (existing) {
-      results.push({ username: spec.username, email: spec.email, role: existing.role, status: 'already_exists' });
+      const isExactMatch =
+        existing.email === expectedEmail &&
+        existing.username === expectedUsername &&
+        existing.role === spec.role;
+
+      if (isExactMatch) {
+        results.push({ username: existing.username, email: existing.email, role: existing.role, status: 'already_exists' });
+      } else {
+        const conflictMsg = `Conflict for "${spec.username}" (${spec.role}): existing user ${existing.id} has username="${existing.username}", email="${existing.email}", role="${existing.role}". Existing credentials preserved.`;
+        console.warn(`[Management Init Conflict] ${conflictMsg}`);
+        results.push({
+          username: spec.username,
+          email: spec.email,
+          role: existing.role,
+          status: 'conflict',
+          conflict: conflictMsg
+        });
+      }
       continue;
     }
 
@@ -125,13 +162,20 @@ export async function seedInitialManagementAccounts() {
   return results;
 }
 
-seedInitialManagementAccounts()
-  .then((results) => {
-    console.log('Initial management account setup summary:');
-    console.table(results);
-    process.exit(0);
-  })
-  .catch((err) => {
-    console.error('Failed to seed management accounts:', err);
-    process.exit(1);
-  });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  seedInitialManagementAccounts()
+    .then((results) => {
+      console.log('Initial management account setup summary:');
+      console.table(results.map(({ username, email, role, status }) => ({ username, email, role, status })));
+      const conflicts = results.filter((r) => r.status === 'conflict');
+      if (conflicts.length > 0) {
+        console.warn('Conflicts detected (existing accounts were NOT overwritten):');
+        conflicts.forEach((c) => console.warn(` - ${c.conflict}`));
+      }
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Failed to seed management accounts:', err);
+      process.exit(1);
+    });
+}

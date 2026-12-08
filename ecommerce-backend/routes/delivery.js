@@ -37,7 +37,7 @@ router.post('/orders/:orderId/dispute', requireAuth, requirePasswordChanged, cre
 
 // Staff & Management delivery endpoints
 router.get('/drivers', requirePermission('delivery.assign', 'delivery.exception'), listDeliveryDrivers);
-router.get('/assignments', requirePermission('delivery.execute', 'delivery.assign', 'delivery.exception'), listDeliveryAssignments);
+router.get('/assignments', requirePermission('delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read'), listDeliveryAssignments);
 router.post('/assignments/:orderId/assign', requirePermission('delivery.assign'), assignDeliveryDriver);
 router.put('/assignments/:id/progress', requirePermission('delivery.execute', 'delivery.assign'), updateDeliveryProgress);
 router.post('/assignments/:id/resend-otp', requireAuth, requirePasswordChanged, resendDeliveryOtp);

@@ -868,6 +868,47 @@ export async function adjustInventory(req, res, next) {
   }
 }
 
+export async function notifyStockShortage(req, res, next) {
+  try {
+    const product = await Product.findByPk(req.params.id);
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    const cleanNote = sanitizeText(req.body?.note || '', 300);
+    const alertMsg = `${req.user.fullName} reported low/insufficient stock for "${product.name}" (Available: ${product.stockQuantity}, Reserved: ${product.reservedQuantity || 0})${cleanNote ? `: ${cleanNote}` : '.'}`;
+
+    await Promise.all([
+      notifyRole({
+        roleTarget: 'store_manager',
+        type: 'STOCK_SHORTAGE_ALERT',
+        title: 'Stock Shortage Reported',
+        message: alertMsg,
+        link: '/admin/inventory'
+      }),
+      notifyRole({
+        roleTarget: 'super_admin',
+        type: 'STOCK_SHORTAGE_ALERT',
+        title: 'Stock Shortage Reported',
+        message: alertMsg,
+        link: '/admin/inventory'
+      })
+    ]);
+
+    await recordActivity({
+      user: req.user,
+      action: 'STOCK_SHORTAGE_NOTIFIED',
+      entityType: 'Product',
+      entityId: product.id,
+      newValues: { stockQuantity: product.stockQuantity, reservedQuantity: product.reservedQuantity || 0 },
+      reason: cleanNote || 'Insufficient stock alert from operations'
+    });
+
+    return res.json({ message: `Notified Store Manager and Owner about "${product.name}" stock.` });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function listCategories(req, res, next) {
   try {
     const categories = await Category.findAll({

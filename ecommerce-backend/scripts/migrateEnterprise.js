@@ -1,6 +1,10 @@
 import { env } from '../config/env.js';
+import { DEFAULT_ROLE_PERMISSIONS } from '../config/rbac.js';
 import {
   sequelize,
+  Role,
+  Permission,
+  RolePermission,
   User,
   Product,
   Order,
@@ -72,6 +76,10 @@ export async function runEnterpriseMigration() {
   if (!(await columnExists('Products', 'discountPriceCents'))) {
     await sequelize.query(`ALTER TABLE Products ADD COLUMN discountPriceCents INT NULL AFTER priceCents`);
   }
+  if (!(await columnExists('Products', 'reservedQuantity'))) {
+    await sequelize.query(`ALTER TABLE Products ADD COLUMN reservedQuantity INT NOT NULL DEFAULT 0 AFTER stockQuantity`);
+    console.log('Added Products.reservedQuantity column.');
+  }
   if (!(await columnExists('Products', 'availabilityStatus'))) {
     await sequelize.query(`ALTER TABLE Products ADD COLUMN availabilityStatus VARCHAR(40) NOT NULL DEFAULT 'In Stock' AFTER lowStockThreshold`);
   }
@@ -106,6 +114,21 @@ export async function runEnterpriseMigration() {
 
   // 3. Seed RBAC roles, permissions, role_permissions, business_settings
   await ensureRbacSeeded();
+
+  // 3b. Ensure core manager roles include all Section 3 Matrix default permissions
+  for (const slug of ['super_admin', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager']) {
+    const role = await Role.findOne({ where: { slug } });
+    if (!role) continue;
+    for (const code of DEFAULT_ROLE_PERMISSIONS[slug] || []) {
+      const perm = await Permission.findOne({ where: { code } });
+      if (perm) {
+        await RolePermission.findOrCreate({
+          where: { roleId: role.id, permissionId: perm.id },
+          defaults: { roleId: role.id, permissionId: perm.id }
+        });
+      }
+    }
+  }
 
   // 4. Normalize legacy 'admin' -> 'super_admin' and link Users.roleId
   await sequelize.query(`UPDATE Users SET role = 'super_admin' WHERE role = 'admin'`);

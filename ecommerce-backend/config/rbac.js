@@ -143,15 +143,21 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'reports.view'
   ],
   order_delivery_manager: [
+    'products.read',
+    'inventory.read',
     'orders.read',
     'orders.manage',
+    'payments.read',
     'delivery.assign',
     'delivery.execute',
     'delivery.exception',
+    'support.read',
     'customers.read',
     'reports.view'
   ],
   finance_manager: [
+    'products.read',
+    'inventory.read',
     'orders.read',
     'payments.read',
     'payments.verify',
@@ -159,11 +165,15 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'reports.view'
   ],
   support_manager: [
+    'products.read',
+    'inventory.read',
+    'orders.read',
+    'payments.read',
     'support.read',
     'support.reply',
     'support.manage',
-    'orders.read',
-    'customers.read'
+    'customers.read',
+    'reports.view'
   ],
   general_manager: [
     'dashboard.manager',

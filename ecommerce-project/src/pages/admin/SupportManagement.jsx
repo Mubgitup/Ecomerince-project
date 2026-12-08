@@ -14,6 +14,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 export function SupportManagement() {
   const { hasAnyPermission } = useAuth();
   const canAssign = hasAnyPermission('support.manage');
+  const canReply = hasAnyPermission('support.reply', 'support.manage');
 
   const [tickets, setTickets] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -125,6 +126,12 @@ export function SupportManagement() {
 
       {error && <div className="auth-alert auth-alert-error">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success">{notice}</div>}
+
+      {!canReply && (
+        <div className="auth-alert" style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', marginBottom: '14px' }}>
+          <strong>Read-Only Support View:</strong> Your role can review support tickets and conversation history, while replies and escalations are restricted to Customer Support and the Business Owner.
+        </div>
+      )}
 
       {summary && (
         <div className="admin-stats-grid">
@@ -259,50 +266,52 @@ export function SupportManagement() {
                 <span className="admin-badge badge-blue">{selected.status}</span>
               </div>
 
-              <div className="admin-filters" style={{ marginBottom: '14px' }}>
-                <select className="admin-select" value={selected.status} onChange={(e) => handleUpdateTicket({ status: e.target.value })}>
-                  <option value="New">New</option>
-                  <option value="Open">Open</option>
-                  <option value="Assigned">Assigned</option>
-                  <option value="Waiting for Customer">Waiting for Customer</option>
-                  <option value="Waiting for Management">Waiting for Management</option>
-                  <option value="Resolved">Resolved</option>
-                  <option value="Closed">Closed</option>
-                </select>
-
-                <select className="admin-select" value={selected.priority || 'Normal'} onChange={(e) => handleUpdateTicket({ priority: e.target.value })}>
-                  <option value="Low">Priority: Low</option>
-                  <option value="Normal">Priority: Normal</option>
-                  <option value="High">Priority: High</option>
-                  <option value="Urgent">Priority: Urgent</option>
-                </select>
-
-                {canAssign && (
-                  <select className="admin-select" value={selected.assignedTo || ''} onChange={(e) => handleUpdateTicket({ assignedTo: e.target.value })}>
-                    <option value="">Unassigned</option>
-                    {staff.map((s) => (
-                      <option key={s.id} value={s.id}>{s.fullName} ({s.role})</option>
-                    ))}
+              {canReply && (
+                <div className="admin-filters" style={{ marginBottom: '14px' }}>
+                  <select className="admin-select" value={selected.status} onChange={(e) => handleUpdateTicket({ status: e.target.value })}>
+                    <option value="New">New</option>
+                    <option value="Open">Open</option>
+                    <option value="Assigned">Assigned</option>
+                    <option value="Waiting for Customer">Waiting for Customer</option>
+                    <option value="Waiting for Management">Waiting for Management</option>
+                    <option value="Resolved">Resolved</option>
+                    <option value="Closed">Closed</option>
                   </select>
-                )}
 
-                <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleUpdateTicket({ escalatedTo: 'general_manager' })}>
-                  Escalate to Manager
-                </button>
-                <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleUpdateTicket({ escalatedTo: 'super_admin' })}>
-                  Escalate to Owner
-                </button>
-                {selected.orderId && selected.userId && (
-                  <>
-                    <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Refund')}>
-                      Forward Refund to Finance
-                    </button>
-                    <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Return')}>
-                      Forward Return
-                    </button>
-                  </>
-                )}
-              </div>
+                  <select className="admin-select" value={selected.priority || 'Normal'} onChange={(e) => handleUpdateTicket({ priority: e.target.value })}>
+                    <option value="Low">Priority: Low</option>
+                    <option value="Normal">Priority: Normal</option>
+                    <option value="High">Priority: High</option>
+                    <option value="Urgent">Priority: Urgent</option>
+                  </select>
+
+                  {canAssign && (
+                    <select className="admin-select" value={selected.assignedTo || ''} onChange={(e) => handleUpdateTicket({ assignedTo: e.target.value })}>
+                      <option value="">Unassigned</option>
+                      {staff.map((s) => (
+                        <option key={s.id} value={s.id}>{s.fullName} ({s.role})</option>
+                      ))}
+                    </select>
+                  )}
+
+                  <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleUpdateTicket({ escalatedTo: 'general_manager' })}>
+                    Escalate to Manager
+                  </button>
+                  <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleUpdateTicket({ escalatedTo: 'super_admin' })}>
+                    Escalate to Owner
+                  </button>
+                  {selected.orderId && selected.userId && (
+                    <>
+                      <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Refund')}>
+                        Forward Refund to Finance
+                      </button>
+                      <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Return')}>
+                        Forward Return
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto', marginBottom: '14px' }}>
                 {(selected.messages || []).map((m) => (
@@ -324,18 +333,20 @@ export function SupportManagement() {
                 ))}
               </div>
 
-              <form onSubmit={handleSendMessage} className="auth-form">
-                <textarea className="form-textarea" placeholder="Write reply or internal management note..." value={replyText} onChange={(e) => setReplyText(e.target.value)} required />
-                <div className="auth-row-between">
-                  <label className="checkbox-label">
-                    <input type="checkbox" checked={isInternalNote} onChange={(e) => setIsInternalNote(e.target.checked)} />
-                    <span>Save as internal staff/management note</span>
-                  </label>
-                  <button type="submit" className="admin-btn admin-btn-primary">
-                    {isInternalNote ? 'Add Internal Note' : 'Send Reply to Customer'}
-                  </button>
-                </div>
-              </form>
+              {canReply && (
+                <form onSubmit={handleSendMessage} className="auth-form">
+                  <textarea className="form-textarea" placeholder="Write reply or internal management note..." value={replyText} onChange={(e) => setReplyText(e.target.value)} required />
+                  <div className="auth-row-between">
+                    <label className="checkbox-label">
+                      <input type="checkbox" checked={isInternalNote} onChange={(e) => setIsInternalNote(e.target.checked)} />
+                      <span>Save as internal staff/management note</span>
+                    </label>
+                    <button type="submit" className="admin-btn admin-btn-primary">
+                      {isInternalNote ? 'Add Internal Note' : 'Send Reply to Customer'}
+                    </button>
+                  </div>
+                </form>
+              )}
             </>
           )}
         </div>

@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx';
 
 export function AdminSidebar({ isOpen, onClose }) {
-  const { logout, isSuperAdmin, mustChangePassword, hasAnyPermission } = useAuth();
+  const { logout, isSuperAdmin, hasAnyPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -38,14 +38,14 @@ export function AdminSidebar({ isOpen, onClose }) {
       to: '/admin',
       label: 'Dashboard',
       icon: <DashboardIcon />,
-      visible: !mustChangePassword,
+      visible: true,
       isMatch: (path) => path === '/admin'
     },
     {
       to: '/admin/products',
       label: 'Store Management',
       icon: <PackageIcon />,
-      visible: !mustChangePassword && hasAnyPermission('products.read', 'products.write', 'prices.propose', 'prices.approve'),
+      visible: hasAnyPermission('products.read', 'products.write', 'prices.propose', 'prices.approve'),
       isMatch: (path) =>
         path.startsWith('/admin/products') ||
         path.startsWith('/admin/categories') ||
@@ -55,49 +55,49 @@ export function AdminSidebar({ isOpen, onClose }) {
       to: '/admin/inventory',
       label: 'Inventory Management',
       icon: <PackageIcon />,
-      visible: !mustChangePassword && hasAnyPermission('inventory.read', 'inventory.adjust'),
+      visible: hasAnyPermission('inventory.read', 'inventory.adjust'),
       isMatch: (path) => path.startsWith('/admin/inventory')
     },
     {
       to: ordersDeliveryDefaultPath,
       label: 'Orders & Deliveries',
       icon: <ShoppingBagIcon />,
-      visible: !mustChangePassword && hasAnyPermission('orders.read', 'orders.manage', 'delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read'),
+      visible: hasAnyPermission('orders.read', 'orders.manage', 'delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read'),
       isMatch: (path) => path.startsWith('/admin/orders') || path.startsWith('/admin/delivery')
     },
     {
       to: '/admin/finance',
       label: 'Finance & Payments',
       icon: <DollarIcon />,
-      visible: !mustChangePassword && hasAnyPermission('payments.read', 'payments.verify', 'refunds.manage'),
+      visible: hasAnyPermission('payments.read', 'payments.verify', 'refunds.manage'),
       isMatch: (path) => path.startsWith('/admin/finance')
     },
     {
       to: '/admin/support',
       label: 'Customer Support',
       icon: <MessageSquareIcon />,
-      visible: !mustChangePassword && hasAnyPermission('support.read', 'support.reply', 'support.manage'),
+      visible: hasAnyPermission('support.read', 'support.reply', 'support.manage'),
       isMatch: (path) => path.startsWith('/admin/support')
     },
     {
       to: '/admin/customers',
       label: 'Customers',
       icon: <UsersIcon />,
-      visible: !mustChangePassword && hasAnyPermission('customers.read', 'customers.manage'),
+      visible: hasAnyPermission('customers.read', 'customers.manage'),
       isMatch: (path) => path.startsWith('/admin/customers')
     },
     {
       to: '/admin/reports',
       label: 'Reports & Analytics',
       icon: <FileTextIcon />,
-      visible: !mustChangePassword && hasAnyPermission('reports.view'),
+      visible: hasAnyPermission('reports.view'),
       isMatch: (path) => path.startsWith('/admin/reports')
     },
     {
       to: staffDefaultPath,
       label: 'Staff & Permissions',
       icon: <ShieldIcon />,
-      visible: !mustChangePassword && (isSuperAdmin || hasAnyPermission('employees.read', 'employees.manage', 'rbac.manage', 'approvals.review')),
+      visible: isSuperAdmin || hasAnyPermission('employees.read', 'employees.manage', 'rbac.manage', 'approvals.review'),
       isMatch: (path) =>
         path.startsWith('/admin/employees') ||
         path.startsWith('/admin/roles') ||
@@ -107,7 +107,7 @@ export function AdminSidebar({ isOpen, onClose }) {
       to: '/admin/activity-logs',
       label: 'Activity Logs',
       icon: <FileTextIcon />,
-      visible: !mustChangePassword && hasAnyPermission('logs.view'),
+      visible: hasAnyPermission('logs.view'),
       isMatch: (path) => path.startsWith('/admin/activity-logs')
     },
     {

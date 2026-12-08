@@ -7,39 +7,117 @@ import {
   ApprovalRequest
 } from '../models/index.js';
 import { PAYMENT_STATUSES } from '../models/Order.js';
-import { sanitizeText } from '../utils/validation.js';
+import { parsePositiveInt, sanitizeText } from '../utils/validation.js';
 import { recordActivity } from '../services/auditService.js';
 import { notifyRole, notifyUser } from '../services/notificationService.js';
+
+function getDateWindowMs(range) {
+  const now = new Date();
+  if (range === 'today') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return { startMs: start, endMs: Date.now() };
+  }
+  if (range === '7d') {
+    return { startMs: Date.now() - 7 * 24 * 60 * 60 * 1000, endMs: Date.now() };
+  }
+  if (range === '30d') {
+    return { startMs: Date.now() - 30 * 24 * 60 * 60 * 1000, endMs: Date.now() };
+  }
+  if (range === 'month') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return { startMs: start, endMs: Date.now() };
+  }
+  return { startMs: null, endMs: null };
+}
+
+function inWindow(dateVal, startMs, endMs) {
+  if (!startMs || !endMs) return true;
+  const ms = new Date(dateVal).getTime();
+  return Number.isFinite(ms) && ms >= startMs && ms <= endMs;
+}
 
 export async function listPayments(req, res, next) {
   try {
     const status = sanitizeText(req.query.status || 'all', 40);
-    const where = {};
-    if (status !== 'all' && PAYMENT_STATUSES.includes(status)) {
-      where.status = status;
-    }
+    const method = sanitizeText(req.query.method || 'all', 60);
+    const search = sanitizeText(req.query.search || '', 100).toLowerCase();
+    const range = sanitizeText(req.query.range || 'all', 20);
+    const page = parsePositiveInt(req.query.page) || 1;
+    const limit = Math.min(parsePositiveInt(req.query.limit) || 20, 100);
+    const { startMs, endMs } = getDateWindowMs(range);
 
-    const payments = await Payment.findAll({
-      where,
-      include: [
-        { model: Order, as: 'order', attributes: ['id', 'orderTimeMs', 'orderStatus', 'totalCostCents', 'deliveryName'] },
-        { model: User, as: 'customer', attributes: ['id', 'fullName', 'email'] },
-        { model: User, as: 'verifier', attributes: ['id', 'fullName', 'role'] }
-      ],
-      order: [['createdAt', 'DESC']]
-    });
+    const [allPayments, allOrders, allRefunds] = await Promise.all([
+      Payment.findAll({
+        include: [
+          { model: Order, as: 'order', attributes: ['id', 'orderTimeMs', 'orderStatus', 'totalCostCents', 'deliveryName'] },
+          { model: User, as: 'customer', attributes: ['id', 'fullName', 'email'] },
+          { model: User, as: 'verifier', attributes: ['id', 'fullName', 'role'] }
+        ],
+        order: [['createdAt', 'DESC']]
+      }),
+      Order.unscoped().findAll({ attributes: ['id', 'orderTimeMs', 'orderStatus', 'totalCostCents'] }),
+      RefundRequest.findAll({ attributes: ['id', 'status', 'amountCents', 'createdAt'] })
+    ]);
 
-    const allPayments = await Payment.findAll();
+    const scopedPayments = allPayments.filter((p) => inWindow(p.createdAt, startMs, endMs));
+    const scopedOrders = allOrders.filter((o) => o.orderStatus !== 'Cancelled' && (!startMs || (Number(o.orderTimeMs) >= startMs && Number(o.orderTimeMs) <= endMs)));
+    const scopedRefunds = allRefunds.filter((r) => r.status === 'Processed' && inWindow(r.createdAt, startMs, endMs));
+
+    const paidTotalCents = scopedPayments.filter((p) => p.status === 'Paid').reduce((s, p) => s + p.amountCents, 0);
+    const codCollectedCents = scopedPayments
+      .filter((p) => p.status === 'Paid' && String(p.paymentMethod || '').toLowerCase().includes('cash'))
+      .reduce((s, p) => s + p.amountCents, 0);
+    const codPendingCents = scopedPayments
+      .filter((p) => p.status === 'Pending' && String(p.paymentMethod || '').toLowerCase().includes('cash'))
+      .reduce((s, p) => s + p.amountCents, 0);
+    const processedRefundsCents = scopedRefunds.reduce((s, r) => s + (r.amountCents || 0), 0);
+    const totalSalesCents = scopedOrders.reduce((s, o) => s + (o.totalCostCents || 0), 0);
+
     const summary = {
-      paidTotalCents: allPayments.filter((p) => p.status === 'Paid').reduce((s, p) => s + p.amountCents, 0),
-      pendingTotalCents: allPayments.filter((p) => p.status === 'Pending').reduce((s, p) => s + p.amountCents, 0),
-      failedTotalCents: allPayments.filter((p) => p.status === 'Failed').reduce((s, p) => s + p.amountCents, 0),
-      refundedTotalCents: allPayments
+      totalSalesCents,
+      grossRevenueCents: paidTotalCents,
+      paidTotalCents,
+      pendingTotalCents: scopedPayments.filter((p) => p.status === 'Pending').reduce((s, p) => s + p.amountCents, 0),
+      failedTotalCents: scopedPayments.filter((p) => p.status === 'Failed').reduce((s, p) => s + p.amountCents, 0),
+      refundedTotalCents: processedRefundsCents || scopedPayments
         .filter((p) => p.status === 'Refunded' || p.status === 'Partially Refunded')
-        .reduce((s, p) => s + p.amountCents, 0)
+        .reduce((s, p) => s + p.amountCents, 0),
+      netRevenueCents: Math.max(0, paidTotalCents - processedRefundsCents),
+      codCollectedCents,
+      codPendingCents,
+      successfulCount: scopedPayments.filter((p) => p.status === 'Paid').length,
+      pendingCount: scopedPayments.filter((p) => p.status === 'Pending').length,
+      failedCount: scopedPayments.filter((p) => p.status === 'Failed').length
     };
 
-    return res.json({ payments, summary });
+    let filtered = scopedPayments;
+    if (status !== 'all' && PAYMENT_STATUSES.includes(status)) {
+      filtered = filtered.filter((p) => p.status === status);
+    }
+    if (method !== 'all') {
+      filtered = filtered.filter((p) => String(p.paymentMethod || '').toLowerCase() === method.toLowerCase());
+    }
+    if (search) {
+      filtered = filtered.filter((p) => {
+        const orderMatch = p.orderId.toLowerCase().includes(search);
+        const nameMatch = (p.customer?.fullName || p.order?.deliveryName || '').toLowerCase().includes(search);
+        const emailMatch = (p.customer?.email || '').toLowerCase().includes(search);
+        const refMatch = (p.transactionReference || '').toLowerCase().includes(search);
+        return orderMatch || nameMatch || emailMatch || refMatch;
+      });
+    }
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+
+    return res.json({
+      payments: filtered.slice(offset, offset + limit),
+      total,
+      page,
+      totalPages,
+      summary
+    });
   } catch (err) {
     return next(err);
   }
@@ -108,7 +186,10 @@ export async function verifyPayment(req, res, next) {
 
 export async function listRefundRequests(req, res, next) {
   try {
-    const refunds = await RefundRequest.findAll({
+    const status = sanitizeText(req.query.status || 'all', 40);
+    const search = sanitizeText(req.query.search || '', 100).toLowerCase();
+
+    let refunds = await RefundRequest.findAll({
       include: [
         { model: Order, as: 'order', attributes: ['id', 'totalCostCents', 'orderStatus', 'paymentStatus'] },
         { model: User, as: 'customer', attributes: ['id', 'fullName', 'email'] },
@@ -116,6 +197,18 @@ export async function listRefundRequests(req, res, next) {
       ],
       order: [['createdAt', 'DESC']]
     });
+
+    if (status !== 'all') {
+      refunds = refunds.filter((r) => r.status === status);
+    }
+    if (search) {
+      refunds = refunds.filter((r) =>
+        r.orderId.toLowerCase().includes(search) ||
+        (r.customer?.fullName || '').toLowerCase().includes(search) ||
+        (r.customer?.email || '').toLowerCase().includes(search) ||
+        (r.reason || '').toLowerCase().includes(search)
+      );
+    }
 
     return res.json({ refunds });
   } catch (err) {

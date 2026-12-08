@@ -10,9 +10,11 @@ export function InventoryManagement() {
 
   const [products, setProducts] = useState([]);
   const [movements, setMovements] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const [movementFilter, setMovementFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState('');
@@ -21,10 +23,15 @@ export function InventoryManagement() {
   const loadInventory = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getAdminInventory({ search: search.trim(), filter });
+      const res = await getAdminInventory({
+        search: search.trim(),
+        filter,
+        movementType: movementFilter
+      });
       const list = res.products || [];
       setProducts(list);
       setMovements(res.movements || []);
+      setSummary(res.summary || null);
       const nextDrafts = {};
       list.forEach((p) => {
         nextDrafts[p.id] = {
@@ -41,7 +48,7 @@ export function InventoryManagement() {
     } finally {
       setLoading(false);
     }
-  }, [search, filter]);
+  }, [search, filter, movementFilter]);
 
   useEffect(() => {
     loadInventory();
@@ -97,6 +104,33 @@ export function InventoryManagement() {
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success" role="status">{notice}</div>}
+
+      {summary && (
+        <div className="admin-stats-grid">
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Total Stock Units</div>
+            <div className="admin-stat-value">{summary.totalUnits}</div>
+            <div className="admin-stat-sub">Across {summary.totalProducts} products</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Stock Alerts</div>
+            <div className="admin-stat-value">{summary.lowStockCount} low</div>
+            <div className="admin-stat-sub">{summary.outOfStockCount} out of stock</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Incoming &amp; Returns</div>
+            <div className="admin-stat-value">+{summary.incomingUnits} in</div>
+            <div className="admin-stat-sub">{summary.returnedUnits} returned units</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Shrinkage / Loss</div>
+            <div className="admin-stat-value">{summary.damagedUnits + summary.expiredUnits + summary.missingUnits}</div>
+            <div className="admin-stat-sub">
+              {summary.damagedUnits} damaged &middot; {summary.expiredUnits} expired &middot; {summary.missingUnits} missing
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="admin-card">
         <div className="admin-toolbar">
@@ -225,7 +259,23 @@ export function InventoryManagement() {
       </div>
 
       <div className="admin-card">
-        <h3 className="admin-card-title" style={{ marginBottom: '14px' }}>Recent Inventory Movements</h3>
+        <div className="admin-toolbar">
+          <h3 className="admin-card-title">Recent Inventory Movements</h3>
+          <select
+            className="admin-select"
+            value={movementFilter}
+            onChange={(e) => setMovementFilter(e.target.value)}
+          >
+            <option value="all">All Movement Types</option>
+            <option value="Incoming">Incoming Stock</option>
+            <option value="Adjustment">Adjustment</option>
+            <option value="Damaged">Damaged</option>
+            <option value="Expired">Expired</option>
+            <option value="Missing">Missing</option>
+            <option value="Return">Return</option>
+            <option value="Sale">Sale</option>
+          </select>
+        </div>
         {movements.length === 0 ? (
           <div className="admin-empty">No stock movements recorded yet.</div>
         ) : (

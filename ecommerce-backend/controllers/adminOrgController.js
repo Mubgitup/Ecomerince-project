@@ -857,12 +857,16 @@ export async function getBusinessReports(req, res, next) {
         for (const p of payments) {
           paymentsByStatus[p.status] = (paymentsByStatus[p.status] || 0) + 1;
         }
+        const codCollectedCents = payments
+          .filter((p) => p.status === 'Paid' && String(p.paymentMethod || '').toLowerCase().includes('cash'))
+          .reduce((s, p) => s + (p.amountCents || 0), 0);
 
         report.revenue = {
           grossSalesCents,
           processedRefundsCents,
           netRevenueCents: Math.max(0, grossSalesCents - processedRefundsCents),
-          unpaidOrderValueCents
+          unpaidOrderValueCents,
+          codCollectedCents
         };
         report.payments = {
           total: payments.length,
@@ -875,11 +879,32 @@ export async function getBusinessReports(req, res, next) {
         for (const o of scopedOrders) {
           ordersByStatus[o.orderStatus] = (ordersByStatus[o.orderStatus] || 0) + 1;
         }
+        const topMap = new Map();
+        for (const o of nonCancelled) {
+          for (const item of o.items || []) {
+            const key = item.productId || item.productName;
+            const cur = topMap.get(key) || { productId: item.productId, name: item.productName, unitsSold: 0, revenueCents: 0 };
+            cur.unitsSold += item.quantity || 0;
+            cur.revenueCents += (item.priceAtPurchaseCents || 0) * (item.quantity || 0);
+            topMap.set(key, cur);
+          }
+        }
         report.orders = {
           total: scopedOrders.length,
           byStatus: ordersByStatus
         };
+        report.topSellingProducts = Array.from(topMap.values())
+          .sort((a, b) => b.unitsSold - a.unitsSold)
+          .slice(0, 5);
       }
+    }
+
+    if (isOwner || permSet.has('customers.read')) {
+      const customers = await User.findAll({ where: { role: 'customer' }, attributes: ['id', 'accountStatus'] });
+      report.customers = {
+        totalCustomers: customers.length,
+        activeCustomers: customers.filter((c) => c.accountStatus === 'active').length
+      };
     }
 
     if (isOwner || permSet.has('inventory.read') || permSet.has('products.read')) {
@@ -910,6 +935,8 @@ export async function getBusinessReports(req, res, next) {
       }
       report.support = {
         totalTickets: tickets.length,
+        unresolvedTickets: tickets.filter((t) => !['Resolved', 'Closed'].includes(t.status)).length,
+        escalatedTickets: tickets.filter((t) => t.status === 'Waiting for Management').length,
         byStatus: ticketsByStatus
       };
     }

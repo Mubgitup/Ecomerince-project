@@ -4,7 +4,9 @@ import { AdminLayout } from './AdminLayout.jsx';
 import { StoreSubNav } from './AdminSubNav.jsx';
 import {
   getAdminProducts,
+  getStoreProductHistory,
   getAdminCategories,
+  updateAdminProduct,
   deleteAdminProduct,
   getErrorMessage
 } from '../../api.js';
@@ -20,6 +22,7 @@ export function ProductManagement() {
   const [categoryId, setCategoryId] = useState('');
   const [stockFilter, setStockFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -28,6 +31,8 @@ export function ProductManagement() {
   const [notice, setNotice] = useState('');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [historyData, setHistoryData] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -37,6 +42,7 @@ export function ProductManagement() {
         categoryId,
         stock: stockFilter,
         status: statusFilter,
+        sort: sortBy,
         page,
         limit: 12
       });
@@ -49,7 +55,7 @@ export function ProductManagement() {
     } finally {
       setLoading(false);
     }
-  }, [search, categoryId, stockFilter, statusFilter, page]);
+  }, [search, categoryId, stockFilter, statusFilter, sortBy, page]);
 
   useEffect(() => {
     getAdminCategories().then(setCategories).catch(() => {});
@@ -73,6 +79,31 @@ export function ProductManagement() {
       setError(getErrorMessage(err, 'Failed to delete product.'));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleToggleActive(product) {
+    setError('');
+    setNotice('');
+    try {
+      await updateAdminProduct(product.id, { isActive: !product.isActive });
+      setNotice(`Product "${product.name}" is now ${!product.isActive ? 'Active' : 'Archived'}.`);
+      await loadProducts();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to update product visibility.'));
+    }
+  }
+
+  async function handleOpenHistory(product) {
+    setHistoryLoading(true);
+    setError('');
+    try {
+      const data = await getStoreProductHistory(product.id);
+      setHistoryData(data);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load product history.'));
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -122,6 +153,17 @@ export function ProductManagement() {
               <option value="all">All Visibility</option>
               <option value="active">Active</option>
               <option value="inactive">Archived</option>
+            </select>
+            <select
+              className="admin-select"
+              value={sortBy}
+              onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
+            >
+              <option value="newest">Sort: Newest</option>
+              <option value="name_asc">Sort: Name (A-Z)</option>
+              <option value="price_asc">Sort: Price (Low-High)</option>
+              <option value="price_desc">Sort: Price (High-Low)</option>
+              <option value="stock_asc">Sort: Lowest Stock</option>
             </select>
           </div>
 
@@ -185,13 +227,27 @@ export function ProductManagement() {
                       </span>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: '8px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                         <Link
                           to={`/admin/products/${p.id}/edit`}
                           className="admin-btn admin-btn-secondary"
                         >
                           Edit
                         </Link>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary"
+                          onClick={() => handleOpenHistory(p)}
+                        >
+                          History
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary"
+                          onClick={() => handleToggleActive(p)}
+                        >
+                          {p.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
                         <button
                           type="button"
                           className="admin-btn admin-btn-danger"
@@ -231,6 +287,73 @@ export function ProductManagement() {
           </div>
         </div>
       </div>
+
+      {(historyData || historyLoading) && (
+        <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="admin-modal" style={{ maxWidth: '720px', maxHeight: '85vh', overflowY: 'auto' }}>
+            {historyLoading ? (
+              <p>Loading product history...</p>
+            ) : historyData && (
+              <>
+                <h3>Product History: {historyData.product?.name}</h3>
+                <p style={{ fontSize: '13px', color: '#64748b' }}>
+                  Current Price: <strong>{formatMoney(historyData.product?.priceCents)}</strong> · Stock: <strong>{historyData.product?.stockQuantity}</strong>
+                </p>
+
+                <h4 style={{ margin: '14px 0 8px' }}>Price History</h4>
+                {(historyData.priceHistory || []).length === 0 ? (
+                  <p style={{ fontSize: '13px', color: '#64748b' }}>No price changes recorded yet.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead><tr><th>Old</th><th>New</th><th>Approved By</th><th>Reason</th><th>Date</th></tr></thead>
+                      <tbody>
+                        {historyData.priceHistory.map((ph) => (
+                          <tr key={ph.id}>
+                            <td>{formatMoney(ph.oldPriceCents)}</td>
+                            <td><strong>{formatMoney(ph.newPriceCents)}</strong></td>
+                            <td>{ph.approver?.fullName || ph.requester?.fullName || 'Manager'}</td>
+                            <td>{ph.reason || '—'}</td>
+                            <td style={{ fontSize: '12px' }}>{new Date(ph.createdAt).toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <h4 style={{ margin: '16px 0 8px' }}>Stock Movement History</h4>
+                {(historyData.movements || []).length === 0 ? (
+                  <p style={{ fontSize: '13px', color: '#64748b' }}>No inventory movements recorded yet.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead><tr><th>Type</th><th>Change</th><th>Before &rarr; After</th><th>Actor</th><th>Reason</th></tr></thead>
+                      <tbody>
+                        {historyData.movements.map((mv) => (
+                          <tr key={mv.id}>
+                            <td><span className="admin-badge badge-blue">{mv.movementType}</span></td>
+                            <td><strong>{mv.quantityDelta > 0 ? `+${mv.quantityDelta}` : mv.quantityDelta}</strong></td>
+                            <td>{mv.previousStock} &rarr; {mv.newStock}</td>
+                            <td>{mv.actor?.fullName || 'System'}</td>
+                            <td>{mv.reason || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="admin-modal-actions">
+                  <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setHistoryData(null)}>
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {confirmTarget && (
         <div className="admin-modal-backdrop" role="dialog" aria-modal="true">

@@ -8,7 +8,8 @@ import {
   getSupportTicket,
   addSupportMessage,
   manageSupportTicket,
-  listSupportStaff
+  listSupportStaff,
+  forwardTicketRefundRequest
 } from '../controllers/supportController.js';
 
 const router = express.Router();
@@ -21,6 +22,7 @@ router.get('/tickets', listSupportTickets);
 router.get('/tickets/:id', getSupportTicket);
 router.post('/tickets/:id/messages', addSupportMessage);
 router.put('/tickets/:id/manage', requirePermission('support.manage', 'support.reply'), manageSupportTicket);
+router.post('/tickets/:id/forward-refund', requirePermission('support.manage', 'support.reply'), forwardTicketRefundRequest);
 router.get('/staff', requirePermission('support.manage', 'support.read'), listSupportStaff);
 
 export default router;

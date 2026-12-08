@@ -509,16 +509,11 @@ export async function listManageOrders(req, res, next) {
   try {
     const search = sanitizeText(req.query.search || '', 100).toLowerCase();
     const status = sanitizeText(req.query.status || 'all', 40);
+    const paymentStatus = sanitizeText(req.query.paymentStatus || 'all', 40);
     const page = parsePositiveInt(req.query.page) || 1;
     const limit = Math.min(parsePositiveInt(req.query.limit) || 20, 100);
 
-    const where = {};
-    if (status && status !== 'all' && ORDER_STATUSES.includes(status)) {
-      where.orderStatus = status;
-    }
-
-    let orders = await Order.unscoped().findAll({
-      where,
+    const allOrders = await Order.unscoped().findAll({
       include: [
         { model: User, as: 'user', attributes: ['id', 'fullName', 'email', 'phone'] },
         { model: OrderItem, as: 'items', include: [{ model: Product, as: 'product' }] },
@@ -526,6 +521,24 @@ export async function listManageOrders(req, res, next) {
       ],
       order: [['orderTimeMs', 'DESC']]
     });
+
+    const summary = {
+      totalOrders: allOrders.length,
+      pendingCount: allOrders.filter((o) => o.orderStatus === 'Pending').length,
+      inProgressCount: allOrders.filter((o) => ['Confirmed', 'Processing', 'Packed'].includes(o.orderStatus)).length,
+      readyForDispatchCount: allOrders.filter((o) => o.orderStatus === 'Ready for Dispatch').length,
+      outForDeliveryCount: allOrders.filter((o) => ['Assigned for Delivery', 'Out for Delivery'].includes(o.orderStatus)).length,
+      deliveredCount: allOrders.filter((o) => o.orderStatus === 'Delivered').length,
+      cancelledOrFailedCount: allOrders.filter((o) => ['Cancelled', 'Delivery Failed', 'Returned'].includes(o.orderStatus)).length
+    };
+
+    let orders = allOrders;
+    if (status && status !== 'all' && ORDER_STATUSES.includes(status)) {
+      orders = orders.filter((o) => o.orderStatus === status);
+    }
+    if (paymentStatus && paymentStatus !== 'all') {
+      orders = orders.filter((o) => o.paymentStatus === paymentStatus);
+    }
 
     if (search) {
       orders = orders.filter((o) => {
@@ -544,7 +557,8 @@ export async function listManageOrders(req, res, next) {
       orders: orders.slice(offset, offset + limit),
       total,
       page,
-      totalPages
+      totalPages,
+      summary
     });
   } catch (err) {
     return next(err);

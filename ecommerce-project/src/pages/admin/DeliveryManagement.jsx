@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
 import { OrdersDeliverySubNav } from './AdminSubNav.jsx';
 import {
@@ -31,8 +32,11 @@ export function DeliveryManagement() {
   const canException = hasAnyPermission('delivery.exception');
 
   const [assignments, setAssignments] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [otpProviderConfigured, setOtpProviderConfigured] = useState(true);
   const [drivers, setDrivers] = useState([]);
   const [disputes, setDisputes] = useState([]);
+  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedDrivers, setSelectedDrivers] = useState({});
   const [loading, setLoading] = useState(true);
@@ -54,11 +58,13 @@ export function DeliveryManagement() {
   const loadDelivery = useCallback(async () => {
     setLoading(true);
     try {
-      const promises = [getDeliveryAssignments({ status: statusFilter })];
+      const promises = [getDeliveryAssignments({ status: statusFilter, search: search.trim() })];
       if (canAssign) promises.push(getDeliveryDrivers());
       if (canAssign || canException) promises.push(getDeliveryDisputes());
       const results = await Promise.all(promises);
       setAssignments(results[0].assignments || []);
+      setSummary(results[0].summary || null);
+      setOtpProviderConfigured(results[0].otpProviderConfigured ?? false);
       let idx = 1;
       if (canAssign) {
         setDrivers(Array.isArray(results[idx]) ? results[idx] : []);
@@ -73,7 +79,7 @@ export function DeliveryManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, canAssign, canException]);
+  }, [statusFilter, search, canAssign, canException]);
 
   useEffect(() => {
     loadDelivery();
@@ -100,10 +106,12 @@ export function DeliveryManagement() {
     setError('');
     setNotice('');
     try {
-      await updateDeliveryProgress(assignmentId, { status: nextStatus });
+      const res = await updateDeliveryProgress(assignmentId, { status: nextStatus });
       setNotice(
         nextStatus === 'Out for Delivery'
-          ? 'Marked Out for Delivery and generated secure OTP (check backend terminal in dev mode).'
+          ? (res?.otpProviderConfigured
+            ? 'Marked Out for Delivery and emailed customer verification OTP.'
+            : 'Marked Out for Delivery and generated hashed OTP (dev limitation: no SMTP/SMS provider configured, check backend terminal logs).')
           : `Delivery updated to ${nextStatus}.`
       );
       await loadDelivery();
@@ -207,19 +215,60 @@ export function DeliveryManagement() {
       {error && <div className="auth-alert auth-alert-error">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success">{notice}</div>}
 
+      {!otpProviderConfigured && (
+        <div className="auth-alert" style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', marginBottom: '14px' }}>
+          <strong>Development OTP Notice:</strong> No external SMTP or SMS provider is configured in <code>.env</code>. Delivery OTPs are generated and stored hashed in MySQL; view test OTPs in the backend console output or use Manager Exception when authorized.
+        </div>
+      )}
+
+      {summary && (
+        <div className="admin-stats-grid">
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Awaiting Assignment</div>
+            <div className="admin-stat-value">{summary.unassignedCount}</div>
+            <div className="admin-stat-sub">Of {summary.totalCount} total deliveries</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Active Deliveries</div>
+            <div className="admin-stat-value">{summary.activeCount}</div>
+            <div className="admin-stat-sub">{summary.delayedCount} delayed (&gt;48h)</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Delivered</div>
+            <div className="admin-stat-value">{summary.deliveredCount}</div>
+            <div className="admin-stat-sub">Verified receipts</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Failed / Attempted</div>
+            <div className="admin-stat-value">{summary.failedCount}</div>
+            <div className="admin-stat-sub">{disputes.filter((d) => d.status !== 'Resolved').length} open disputes</div>
+          </div>
+        </div>
+      )}
+
       <div className="admin-card">
         <div className="admin-toolbar">
           <h3 className="admin-card-title">Delivery Queue ({assignments.length})</h3>
-          <select className="admin-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="all">All Statuses</option>
-            <option value="Pending Assignment">Pending Assignment</option>
-            <option value="Assigned">Assigned</option>
-            <option value="Accepted">Accepted</option>
-            <option value="Picked Up">Picked Up</option>
-            <option value="Out for Delivery">Out for Delivery</option>
-            <option value="Delivery Attempted">Delivery Attempted</option>
-            <option value="Delivered">Delivered</option>
-          </select>
+          <div className="admin-filters">
+            <input
+              type="text"
+              className="admin-input"
+              placeholder="Search order ID, recipient, address, courier..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select className="admin-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="all">All Statuses</option>
+              <option value="Pending Assignment">Pending Assignment</option>
+              <option value="Assigned">Assigned</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Picked Up">Picked Up</option>
+              <option value="Out for Delivery">Out for Delivery</option>
+              <option value="Delivery Attempted">Delivery Attempted</option>
+              <option value="Delayed">Delayed (&gt;48h)</option>
+              <option value="Delivered">Delivered</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
@@ -241,7 +290,20 @@ export function DeliveryManagement() {
               <tbody>
                 {assignments.map((a) => (
                   <tr key={a.id}>
-                    <td><code>{a.orderId.slice(0, 8)}...</code></td>
+                    <td>
+                      {canAssign ? (
+                        <Link to={`/admin/orders/${a.orderId}`} className="auth-link">
+                          <code>{a.orderId.slice(0, 8)}...</code>
+                        </Link>
+                      ) : (
+                        <code>{a.orderId.slice(0, 8)}...</code>
+                      )}
+                      {a.isDelayed && (
+                        <div style={{ marginTop: '4px' }}>
+                          <span className="admin-badge badge-red">Delayed</span>
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{a.order?.deliveryName || 'Customer'}</div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>{a.order?.deliveryAddress || 'No address'}</div>
@@ -275,6 +337,12 @@ export function DeliveryManagement() {
                       <span className={`admin-badge ${a.status === 'Delivered' ? 'badge-green' : a.status === 'Delivery Attempted' || a.status === 'Failed' ? 'badge-red' : 'badge-blue'}`}>
                         {a.status}
                       </span>
+                      {(a.attempts || []).length > 0 && (
+                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                          {a.attempts.length} attempt{a.attempts.length === 1 ? '' : 's'}
+                          {a.attempts[0]?.failureReason ? ` (${a.attempts[0].failureReason})` : ''}
+                        </div>
+                      )}
                       {a.otpStatus?.verificationMethod && (
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
                           Verified: {a.otpStatus.verificationMethod}
@@ -290,7 +358,7 @@ export function DeliveryManagement() {
                           <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleProgress(a.id, 'Picked Up')}>Mark Picked Up</button>
                         )}
                         {(a.status === 'Picked Up' || a.status === 'Delivery Attempted') && (
-                          <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleProgress(a.id, 'Out for Delivery')}>Out for Delivery (Send OTP)</button>
+                          <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleProgress(a.id, 'Out for Delivery')}>Out for Delivery (Issue OTP)</button>
                         )}
                         {(a.status === 'Out for Delivery' || a.status === 'Delivery Attempted') && (
                           <>

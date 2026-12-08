@@ -37,13 +37,18 @@ export function ReportsPage() {
         <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>
           Real-time reports scoped to your department permissions.
         </p>
-        <select className="admin-select" value={range} onChange={(e) => setRange(e.target.value)}>
-          <option value="all">All Time</option>
-          <option value="today">Today</option>
-          <option value="7d">Last 7 Days</option>
-          <option value="30d">Last 30 Days</option>
-          <option value="month">This Month</option>
-        </select>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <select className="admin-select" value={range} onChange={(e) => setRange(e.target.value)}>
+            <option value="all">All Time</option>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="month">This Month</option>
+          </select>
+          <button type="button" className="admin-btn admin-btn-secondary" onClick={() => window.print()}>
+            Print Report
+          </button>
+        </div>
       </div>
 
       {error && <div className="auth-alert auth-alert-error">{error}</div>}
@@ -69,6 +74,7 @@ export function ReportsPage() {
               <div className="admin-stat-card">
                 <div className="admin-stat-label">Unpaid Order Value</div>
                 <div className="admin-stat-value">{formatMoney(report.revenue.unpaidOrderValueCents)}</div>
+                <div className="admin-stat-sub">COD collected: {formatMoney(report.revenue.codCollectedCents)}</div>
               </div>
             </div>
           )}
@@ -124,13 +130,18 @@ export function ReportsPage() {
               </div>
             )}
 
-            {(report.support || report.employees) && (
+            {(report.support || report.employees || report.customers) && (
               <div className="admin-card">
-                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Support &amp; Workforce</h3>
+                <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Support, Customers &amp; Workforce</h3>
                 <p style={{ fontSize: '14px', lineHeight: 1.8, color: '#334155' }}>
+                  {report.customers && (
+                    <>
+                      <strong>Total Customers:</strong> {report.customers.totalCustomers} ({report.customers.activeCustomers} active)<br />
+                    </>
+                  )}
                   {report.support && (
                     <>
-                      <strong>Support Tickets:</strong> {report.support.totalTickets}<br />
+                      <strong>Support Tickets:</strong> {report.support.totalTickets} total &middot; {report.support.unresolvedTickets} unresolved &middot; {report.support.escalatedTickets} escalated<br />
                     </>
                   )}
                   {report.employees && (
@@ -142,6 +153,30 @@ export function ReportsPage() {
               </div>
             )}
           </div>
+
+          {report.topSellingProducts && (
+            <div className="admin-card">
+              <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Best-Selling Products</h3>
+              {report.topSellingProducts.length === 0 ? (
+                <div className="admin-empty">No product sales recorded in this range.</div>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead><tr><th>Product</th><th>Units Sold</th><th>Sales Revenue</th></tr></thead>
+                    <tbody>
+                      {report.topSellingProducts.map((p, idx) => (
+                        <tr key={p.productId || idx}>
+                          <td>{p.name}</td>
+                          <td>{p.unitsSold}</td>
+                          <td><strong>{formatMoney(p.revenueCents)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </AdminLayout>

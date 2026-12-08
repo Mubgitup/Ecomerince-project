@@ -5,6 +5,7 @@ import {
   getSupportTicket,
   addSupportMessage,
   manageSupportTicket,
+  forwardTicketRefundRequest,
   getSupportStaff,
   getErrorMessage
 } from '../../api.js';
@@ -15,11 +16,17 @@ export function SupportManagement() {
   const canAssign = hasAnyPermission('support.manage');
 
   const [tickets, setTickets] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [staff, setStaff] = useState([]);
+  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [rangeFilter, setRangeFilter] = useState('all');
   const [selected, setSelected] = useState(null);
   const [replyText, setReplyText] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
+  const [forwardingRefund, setForwardingRefund] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -28,10 +35,17 @@ export function SupportManagement() {
     setLoading(true);
     try {
       const [tRes, sRes] = await Promise.all([
-        getSupportTickets({ status: statusFilter }),
+        getSupportTickets({
+          status: statusFilter,
+          priority: priorityFilter,
+          category: categoryFilter,
+          range: rangeFilter,
+          search: search.trim()
+        }),
         canAssign ? getSupportStaff().catch(() => []) : Promise.resolve([])
       ]);
       setTickets(tRes.tickets || []);
+      setSummary(tRes.summary || null);
       setStaff(Array.isArray(sRes) ? sRes : []);
       setError('');
     } catch (err) {
@@ -39,7 +53,7 @@ export function SupportManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, canAssign]);
+  }, [statusFilter, priorityFilter, categoryFilter, rangeFilter, search, canAssign]);
 
   useEffect(() => {
     loadTickets();
@@ -86,6 +100,25 @@ export function SupportManagement() {
     }
   }
 
+  async function handleForwardRefund(requestType) {
+    if (!selected?.orderId || forwardingRefund) return;
+    setForwardingRefund(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await forwardTicketRefundRequest(selected.id, {
+        requestType,
+        reason: `Forwarded from ${selected.ticketNumber}: ${selected.subject}`
+      });
+      setNotice(res.message || `${requestType} request forwarded to Finance.`);
+      await openTicket(selected.id);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to forward request to Finance.'));
+    } finally {
+      setForwardingRefund(false);
+    }
+  }
+
   return (
     <AdminLayout title="Customer Support Center">
       <title>Support Desk | Operations Portal</title>
@@ -93,20 +126,76 @@ export function SupportManagement() {
       {error && <div className="auth-alert auth-alert-error">{error}</div>}
       {notice && <div className="auth-alert auth-alert-success">{notice}</div>}
 
+      {summary && (
+        <div className="admin-stats-grid">
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Total Tickets</div>
+            <div className="admin-stat-value">{summary.totalTickets}</div>
+            <div className="admin-stat-sub">{summary.newCount} new &middot; {summary.openCount} open</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Active &amp; Waiting</div>
+            <div className="admin-stat-value">{summary.assignedCount} assigned</div>
+            <div className="admin-stat-sub">{summary.waitingCustomerCount} waiting for customer</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Escalated Complaints</div>
+            <div className="admin-stat-value">{summary.escalatedCount}</div>
+            <div className="admin-stat-sub">Waiting for management</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Resolved &amp; Closed</div>
+            <div className="admin-stat-value">{summary.resolvedCount} resolved</div>
+            <div className="admin-stat-sub">{summary.closedCount} closed</div>
+          </div>
+        </div>
+      )}
+
       <div className="admin-two-col">
         <div className="admin-card">
-          <div className="admin-toolbar">
+          <div className="admin-toolbar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
             <h3 className="admin-card-title">Support Tickets</h3>
-            <select className="admin-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="all">All Statuses</option>
-              <option value="New">New</option>
-              <option value="Open">Open</option>
-              <option value="Assigned">Assigned</option>
-              <option value="Waiting for Customer">Waiting for Customer</option>
-              <option value="Waiting for Management">Waiting for Management</option>
-              <option value="Resolved">Resolved</option>
-              <option value="Closed">Closed</option>
-            </select>
+            <div className="admin-filters">
+              <input
+                type="text"
+                className="admin-input"
+                placeholder="Search ticket #, customer name, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select className="admin-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="all">All Statuses</option>
+                <option value="New">New</option>
+                <option value="Open">Open</option>
+                <option value="Assigned">Assigned</option>
+                <option value="Waiting for Customer">Waiting for Customer</option>
+                <option value="Waiting for Management">Waiting for Management</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Closed">Closed</option>
+              </select>
+              <select className="admin-select" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+                <option value="all">All Priorities</option>
+                <option value="Low">Low</option>
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+              <select className="admin-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="all">All Categories</option>
+                <option value="General">General</option>
+                <option value="Order">Order</option>
+                <option value="Delivery">Delivery</option>
+                <option value="Product">Product</option>
+                <option value="Return & Refund">Return &amp; Refund</option>
+              </select>
+              <select className="admin-select" value={rangeFilter} onChange={(e) => setRangeFilter(e.target.value)}>
+                <option value="all">All Dates</option>
+                <option value="today">Today</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="month">This Month</option>
+              </select>
+            </div>
           </div>
 
           {loading ? (
@@ -154,6 +243,18 @@ export function SupportManagement() {
                   <div style={{ fontSize: '12px', color: '#64748b' }}>
                     From: {selected.customer?.fullName || selected.guestName} ({selected.customer?.email || selected.guestEmail})
                   </div>
+                  {(selected.order || selected.product) && (
+                    <div style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>
+                      {selected.order && (
+                        <span>
+                          Order <code>#{selected.order.id.slice(0, 8)}</code> ({selected.order.orderStatus} · {selected.order.paymentStatus} · ${((selected.order.totalCostCents || 0) / 100).toFixed(2)})
+                        </span>
+                      )}
+                      {selected.product && (
+                        <span>{selected.order ? ' · ' : ''}Product: {selected.product.name}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <span className="admin-badge badge-blue">{selected.status}</span>
               </div>
@@ -167,6 +268,13 @@ export function SupportManagement() {
                   <option value="Waiting for Management">Waiting for Management</option>
                   <option value="Resolved">Resolved</option>
                   <option value="Closed">Closed</option>
+                </select>
+
+                <select className="admin-select" value={selected.priority || 'Normal'} onChange={(e) => handleUpdateTicket({ priority: e.target.value })}>
+                  <option value="Low">Priority: Low</option>
+                  <option value="Normal">Priority: Normal</option>
+                  <option value="High">Priority: High</option>
+                  <option value="Urgent">Priority: Urgent</option>
                 </select>
 
                 {canAssign && (
@@ -184,6 +292,16 @@ export function SupportManagement() {
                 <button type="button" className="admin-btn admin-btn-secondary" onClick={() => handleUpdateTicket({ escalatedTo: 'super_admin' })}>
                   Escalate to Owner
                 </button>
+                {selected.orderId && selected.userId && (
+                  <>
+                    <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Refund')}>
+                      Forward Refund to Finance
+                    </button>
+                    <button type="button" className="admin-btn admin-btn-secondary" disabled={forwardingRefund} onClick={() => handleForwardRefund('Return')}>
+                      Forward Return
+                    </button>
+                  </>
+                )}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto', marginBottom: '14px' }}>

@@ -50,6 +50,8 @@ Product.belongsTo(Category, { foreignKey: 'categoryId', as: 'category' });
 
 Product.hasMany(PriceHistory, { foreignKey: 'productId', as: 'priceHistory', onDelete: 'CASCADE' });
 PriceHistory.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+PriceHistory.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester' });
+PriceHistory.belongsTo(User, { foreignKey: 'approvedBy', as: 'approver' });
 
 Product.hasMany(PriceChangeRequest, { foreignKey: 'productId', as: 'priceChangeRequests', onDelete: 'CASCADE' });
 PriceChangeRequest.belongsTo(Product, { foreignKey: 'productId', as: 'product' });

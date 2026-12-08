@@ -245,6 +245,11 @@ export async function manageSupportTicket(id, payload) {
   return response.data;
 }
 
+export async function forwardTicketRefundRequest(id, payload) {
+  const response = await api.post(`/support/tickets/${id}/forward-refund`, payload);
+  return response.data;
+}
+
 export async function getSupportStaff() {
   const response = await api.get('/support/staff');
   return response.data;
@@ -279,6 +284,11 @@ export async function createAdminCategory(payloadOrName) {
 
 export async function getAdminProducts(params = {}) {
   const response = await api.get('/store/products', { params });
+  return response.data;
+}
+
+export async function getStoreProductHistory(id) {
+  const response = await api.get(`/store/products/${id}/history`);
   return response.data;
 }
 
@@ -364,8 +374,8 @@ export async function verifyPayment(id, payload) {
   return response.data;
 }
 
-export async function getFinanceRefunds() {
-  const response = await api.get('/finance/refunds');
+export async function getFinanceRefunds(params = {}) {
+  const response = await api.get('/finance/refunds', { params });
   return response.data;
 }
 

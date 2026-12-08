@@ -45,6 +45,7 @@ export async function listStoreProducts(req, res, next) {
     const categoryId = sanitizeText(req.query.categoryId || '', 64);
     const stockFilter = sanitizeText(req.query.stock || 'all', 20);
     const statusFilter = sanitizeText(req.query.status || 'all', 30);
+    const sortBy = sanitizeText(req.query.sort || 'newest', 30);
     const page = parsePositiveInt(req.query.page) || 1;
     const limit = Math.min(parsePositiveInt(req.query.limit) || 20, 100);
 
@@ -53,13 +54,21 @@ export async function listStoreProducts(req, res, next) {
     if (statusFilter === 'active') where.isActive = true;
     else if (statusFilter === 'inactive') where.isActive = false;
 
+    const orderMap = {
+      newest: [['createdAt', 'DESC']],
+      price_asc: [['priceCents', 'ASC']],
+      price_desc: [['priceCents', 'DESC']],
+      stock_asc: [['stockQuantity', 'ASC']],
+      name_asc: [['name', 'ASC']]
+    };
+
     let products = await Product.findAll({
       where,
       include: [
         { model: Category, as: 'category', attributes: ['id', 'name', 'slug'] },
         { model: OrderItem, as: 'orderItems', attributes: ['quantity', 'priceAtPurchaseCents'] }
       ],
-      order: [['createdAt', 'DESC']]
+      order: orderMap[sortBy] || orderMap.newest
     });
 
     if (search) {
@@ -669,16 +678,51 @@ export async function reviewPriceChange(req, res, next) {
   }
 }
 
+export async function getStoreProductHistory(req, res, next) {
+  try {
+    const product = await Product.findByPk(req.params.id, {
+      include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }]
+    });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+
+    const [priceHistory, movements] = await Promise.all([
+      PriceHistory.findAll({
+        where: { productId: product.id },
+        include: [
+          { model: User, as: 'requester', attributes: ['id', 'fullName', 'role'] },
+          { model: User, as: 'approver', attributes: ['id', 'fullName', 'role'] }
+        ],
+        order: [['createdAt', 'DESC']],
+        limit: 30
+      }),
+      InventoryMovement.findAll({
+        where: { productId: product.id },
+        include: [{ model: User, as: 'actor', attributes: ['id', 'fullName', 'role'] }],
+        order: [['createdAt', 'DESC']],
+        limit: 30
+      })
+    ]);
+
+    return res.json({ product, priceHistory, movements });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function listInventoryAndMovements(req, res, next) {
   try {
     const search = sanitizeText(req.query.search || '', 100).toLowerCase();
     const filter = sanitizeText(req.query.filter || 'all', 20);
+    const movementType = sanitizeText(req.query.movementType || 'all', 30);
 
-    let products = await Product.findAll({
+    const allProducts = await Product.findAll({
       include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }],
       order: [['stockQuantity', 'ASC'], ['name', 'ASC']]
     });
 
+    let products = allProducts;
     if (search) {
       products = products.filter((p) => p.name.toLowerCase().includes(search));
     }
@@ -689,16 +733,37 @@ export async function listInventoryAndMovements(req, res, next) {
       products = products.filter((p) => p.stockQuantity === 0);
     }
 
-    const movements = await InventoryMovement.findAll({
-      include: [
-        { model: Product, as: 'product', attributes: ['id', 'name'] },
-        { model: User, as: 'actor', attributes: ['id', 'fullName', 'role'] }
-      ],
-      order: [['createdAt', 'DESC']],
-      limit: 50
-    });
+    const movWhere = {};
+    if (movementType !== 'all' && INVENTORY_MOVEMENT_TYPES.includes(movementType)) {
+      movWhere.movementType = movementType;
+    }
 
-    return res.json({ products, movements });
+    const [movements, allMovements] = await Promise.all([
+      InventoryMovement.findAll({
+        where: movWhere,
+        include: [
+          { model: Product, as: 'product', attributes: ['id', 'name'] },
+          { model: User, as: 'actor', attributes: ['id', 'fullName', 'role'] }
+        ],
+        order: [['createdAt', 'DESC']],
+        limit: 50
+      }),
+      InventoryMovement.findAll({ attributes: ['movementType', 'quantityDelta'] })
+    ]);
+
+    const summary = {
+      totalProducts: allProducts.length,
+      totalUnits: allProducts.reduce((s, p) => s + (p.stockQuantity || 0), 0),
+      lowStockCount: allProducts.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= p.lowStockThreshold).length,
+      outOfStockCount: allProducts.filter((p) => p.stockQuantity === 0).length,
+      incomingUnits: allMovements.filter((m) => m.movementType === 'Incoming').reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0),
+      damagedUnits: allMovements.filter((m) => m.movementType === 'Damaged').reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0),
+      expiredUnits: allMovements.filter((m) => m.movementType === 'Expired').reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0),
+      missingUnits: allMovements.filter((m) => m.movementType === 'Missing').reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0),
+      returnedUnits: allMovements.filter((m) => m.movementType === 'Return').reduce((s, m) => s + Math.abs(m.quantityDelta || 0), 0)
+    };
+
+    return res.json({ products, movements, summary });
   } catch (err) {
     return next(err);
   }
@@ -766,13 +831,22 @@ export async function adjustInventory(req, res, next) {
     const updated = await Product.findByPk(product.id);
 
     if (updated.stockQuantity <= updated.lowStockThreshold) {
-      await notifyRole({
-        roleTarget: 'inventory_staff',
-        type: 'LOW_STOCK',
-        title: updated.stockQuantity === 0 ? 'Out of Stock Alert' : 'Low Stock Warning',
-        message: `"${updated.name}" stock is now ${updated.stockQuantity}.`,
-        link: '/admin/inventory'
-      });
+      await Promise.all([
+        notifyRole({
+          roleTarget: 'store_manager',
+          type: 'LOW_STOCK',
+          title: updated.stockQuantity === 0 ? 'Out of Stock Alert' : 'Low Stock Warning',
+          message: `"${updated.name}" stock is now ${updated.stockQuantity}.`,
+          link: '/admin/inventory'
+        }),
+        notifyRole({
+          roleTarget: 'inventory_staff',
+          type: 'LOW_STOCK',
+          title: updated.stockQuantity === 0 ? 'Out of Stock Alert' : 'Low Stock Warning',
+          message: `"${updated.name}" stock is now ${updated.stockQuantity}.`,
+          link: '/admin/inventory'
+        })
+      ]);
     }
 
     await recordActivity({

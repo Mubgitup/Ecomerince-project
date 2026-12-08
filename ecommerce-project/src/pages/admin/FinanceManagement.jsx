@@ -22,6 +22,13 @@ export function FinanceManagement() {
   const [summary, setSummary] = useState(null);
   const [refunds, setRefunds] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [methodFilter, setMethodFilter] = useState('all');
+  const [range, setRange] = useState('all');
+  const [search, setSearch] = useState('');
+  const [refundStatusFilter, setRefundStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [refDrafts, setRefDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -31,11 +38,23 @@ export function FinanceManagement() {
     setLoading(true);
     try {
       const [payRes, refRes] = await Promise.all([
-        getFinancePayments({ status: statusFilter }),
-        getFinanceRefunds()
+        getFinancePayments({
+          status: statusFilter,
+          method: methodFilter,
+          range,
+          search: search.trim(),
+          page,
+          limit: 15
+        }),
+        getFinanceRefunds({
+          status: refundStatusFilter,
+          search: search.trim()
+        })
       ]);
       setPayments(payRes.payments || []);
       setSummary(payRes.summary || null);
+      setTotalPages(payRes.totalPages || 1);
+      setTotal(payRes.total || 0);
       setRefunds(refRes.refunds || []);
       setError('');
     } catch (err) {
@@ -43,7 +62,7 @@ export function FinanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, methodFilter, range, search, refundStatusFilter, page]);
 
   useEffect(() => {
     loadFinance();
@@ -87,20 +106,28 @@ export function FinanceManagement() {
       {summary && (
         <div className="admin-stats-grid">
           <div className="admin-stat-card">
-            <div className="admin-stat-label">Verified Paid Total</div>
+            <div className="admin-stat-label">Gross Revenue (Paid)</div>
             <div className="admin-stat-value">{formatMoney(summary.paidTotalCents)}</div>
+            <div className="admin-stat-sub">
+              Total order sales: {formatMoney(summary.totalSalesCents)} ({summary.successfulCount} paid)
+            </div>
           </div>
           <div className="admin-stat-card">
-            <div className="admin-stat-label">Pending Verification</div>
+            <div className="admin-stat-label">Net Revenue</div>
+            <div className="admin-stat-value">{formatMoney(summary.netRevenueCents)}</div>
+            <div className="admin-stat-sub">Refunds processed: {formatMoney(summary.refundedTotalCents)}</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Cash on Delivery (COD)</div>
+            <div className="admin-stat-value">{formatMoney(summary.codCollectedCents)}</div>
+            <div className="admin-stat-sub">COD pending: {formatMoney(summary.codPendingCents)}</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Pending &amp; Failed</div>
             <div className="admin-stat-value">{formatMoney(summary.pendingTotalCents)}</div>
-          </div>
-          <div className="admin-stat-card">
-            <div className="admin-stat-label">Failed Payments</div>
-            <div className="admin-stat-value">{formatMoney(summary.failedTotalCents)}</div>
-          </div>
-          <div className="admin-stat-card">
-            <div className="admin-stat-label">Refunded Total</div>
-            <div className="admin-stat-value">{formatMoney(summary.refundedTotalCents)}</div>
+            <div className="admin-stat-sub">
+              {summary.pendingCount} pending &middot; {summary.failedCount} failed ({formatMoney(summary.failedTotalCents)})
+            </div>
           </div>
         </div>
       )}
@@ -108,13 +135,35 @@ export function FinanceManagement() {
       <div className="admin-card">
         <div className="admin-toolbar">
           <h3 className="admin-card-title">Payment Transactions</h3>
-          <select className="admin-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="all">All Payments</option>
-            <option value="Pending">Pending</option>
-            <option value="Paid">Paid</option>
-            <option value="Failed">Failed</option>
-            <option value="Refunded">Refunded</option>
-          </select>
+          <div className="admin-filters">
+            <input
+              type="text"
+              className="admin-input"
+              placeholder="Search order ID, customer, ref #..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            />
+            <select className="admin-select" value={range} onChange={(e) => { setRange(e.target.value); setPage(1); }}>
+              <option value="all">All Dates</option>
+              <option value="today">Today</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="month">This Month</option>
+            </select>
+            <select className="admin-select" value={methodFilter} onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}>
+              <option value="all">All Methods</option>
+              <option value="Cash on Delivery">Cash on Delivery</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Card">Card</option>
+            </select>
+            <select className="admin-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+              <option value="all">All Payments</option>
+              <option value="Pending">Pending</option>
+              <option value="Paid">Paid</option>
+              <option value="Failed">Failed</option>
+              <option value="Refunded">Refunded</option>
+            </select>
+          </div>
         </div>
 
         {loading ? (
@@ -143,6 +192,11 @@ export function FinanceManagement() {
                     <td>{p.paymentMethod}</td>
                     <td><strong>{formatMoney(p.amountCents)}</strong></td>
                     <td>
+                      {p.verifiedAt && (
+                        <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+                          {new Date(p.verifiedAt).toLocaleDateString()}
+                        </div>
+                      )}
                       <input
                         type="text"
                         className="admin-input"
@@ -171,10 +225,32 @@ export function FinanceManagement() {
             </table>
           </div>
         )}
+
+        <div className="admin-pagination">
+          <span>Showing {payments.length} of {total} transactions</span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="admin-btn admin-btn-secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </button>
+            <span style={{ alignSelf: 'center' }}>Page {page} of {totalPages}</span>
+            <button type="button" className="admin-btn admin-btn-secondary" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="admin-card">
-        <h3 className="admin-card-title" style={{ marginBottom: '14px' }}>Refund, Return &amp; Exchange Requests</h3>
+        <div className="admin-toolbar">
+          <h3 className="admin-card-title">Refund, Return &amp; Exchange Requests</h3>
+          <select className="admin-select" value={refundStatusFilter} onChange={(e) => setRefundStatusFilter(e.target.value)}>
+            <option value="all">All Refund Statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Processed">Processed</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </div>
         {refunds.length === 0 ? (
           <div className="admin-empty">No refund or return requests yet.</div>
         ) : (

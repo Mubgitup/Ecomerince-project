@@ -4,7 +4,8 @@ import {
   Category,
   Product,
   Order,
-  OrderItem
+  OrderItem,
+  SupportTicket
 } from '../models/index.js';
 import { requirePermission } from '../middleware/auth.js';
 import { uploadProductImage } from '../middleware/upload.js';
@@ -228,9 +229,16 @@ router.get('/customers/:id', requirePermission('customers.read', 'customers.mana
       return res.status(404).json({ error: 'Customer not found.' });
     }
 
+    const supportTickets = await SupportTicket.findAll({
+      where: { userId: customer.id },
+      attributes: ['id', 'ticketNumber', 'subject', 'category', 'status', 'priority', 'createdAt'],
+      order: [['createdAt', 'DESC']]
+    });
+
     return res.json({
       ...customer.toSafeJSON(),
-      orders: customer.orders || []
+      orders: customer.orders || [],
+      supportTickets
     });
   } catch (err) {
     return next(err);

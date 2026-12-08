@@ -6,12 +6,15 @@ import {
   updateAdminCustomerStatus,
   getErrorMessage
 } from '../../api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 function formatMoney(cents) {
   return `$${((cents || 0) / 100).toFixed(2)}`;
 }
 
 export function CustomerManagement() {
+  const { hasAnyPermission } = useAuth();
+  const canManageCustomers = hasAnyPermission('customers.manage');
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -146,13 +149,15 @@ export function CustomerManagement() {
                         >
                           Details
                         </button>
-                        <button
-                          type="button"
-                          className={`admin-btn ${c.accountStatus === 'active' ? 'admin-btn-danger' : 'admin-btn-primary'}`}
-                          onClick={() => handleToggleStatus(c)}
-                        >
-                          {c.accountStatus === 'active' ? 'Suspend' : 'Activate'}
-                        </button>
+                        {canManageCustomers && (
+                          <button
+                            type="button"
+                            className={`admin-btn ${c.accountStatus === 'active' ? 'admin-btn-danger' : 'admin-btn-primary'}`}
+                            onClick={() => handleToggleStatus(c)}
+                          >
+                            {c.accountStatus === 'active' ? 'Suspend' : 'Activate'}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -222,6 +227,34 @@ export function CustomerManagement() {
                             <td>{new Date(Number(o.orderTimeMs)).toLocaleDateString()}</td>
                             <td>{formatMoney(o.totalCostCents)}</td>
                             <td>{o.orderStatus}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <h4 style={{ margin: '18px 0 8px' }}>Support History ({(selectedCustomer.supportTickets || []).length})</h4>
+                {(selectedCustomer.supportTickets || []).length === 0 ? (
+                  <p style={{ fontSize: '14px', color: '#64748b' }}>No support tickets submitted by this customer.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Ticket</th>
+                          <th>Subject</th>
+                          <th>Category</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedCustomer.supportTickets.map((t) => (
+                          <tr key={t.id}>
+                            <td><code>{t.ticketNumber}</code></td>
+                            <td>{t.subject}</td>
+                            <td>{t.category}</td>
+                            <td>{t.status}</td>
                           </tr>
                         ))}
                       </tbody>

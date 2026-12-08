@@ -7,12 +7,23 @@ import {
   Order,
   Product,
   User,
-  BusinessSetting
+  BusinessSetting,
+  RefundRequest,
+  Payment
 } from '../models/index.js';
 import { TICKET_STATUSES } from '../models/SupportTicket.js';
-import { isValidEmail, sanitizeText } from '../utils/validation.js';
+import { isValidEmail, parsePositiveInt, sanitizeText } from '../utils/validation.js';
 import { recordActivity } from '../services/auditService.js';
 import { notifyRole, notifyUser } from '../services/notificationService.js';
+
+function getSupportRangeStartMs(range) {
+  const now = new Date();
+  if (range === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (range === '7d') return Date.now() - 7 * 24 * 60 * 60 * 1000;
+  if (range === '30d') return Date.now() - 30 * 24 * 60 * 60 * 1000;
+  if (range === 'month') return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  return null;
+}
 
 function generateTicketNumber() {
   const randomCode = crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -156,21 +167,14 @@ export async function listSupportTickets(req, res, next) {
       req.userRole === 'general_manager' ||
       (req.userPermissions || []).includes('support.read');
 
-    const where = isStaffSupport ? {} : { userId: req.user.id };
+    const baseWhere = isStaffSupport ? {} : { userId: req.user.id };
 
-    if (isStaffSupport && req.query.status && req.query.status !== 'all') {
-      where.status = sanitizeText(req.query.status, 40);
-    }
-    if (isStaffSupport && req.query.category && req.query.category !== 'all') {
-      where.category = sanitizeText(req.query.category, 40);
-    }
-
-    const tickets = await SupportTicket.findAll({
-      where,
+    const allTickets = await SupportTicket.findAll({
+      where: baseWhere,
       include: [
         { model: User, as: 'customer', attributes: ['id', 'fullName', 'email'] },
         { model: User, as: 'assignee', attributes: ['id', 'fullName', 'role'] },
-        { model: Order, as: 'order', attributes: ['id', 'orderStatus', 'totalCostCents'] },
+        { model: Order, as: 'order', attributes: ['id', 'orderStatus', 'paymentStatus', 'totalCostCents'] },
         { model: Product, as: 'product', attributes: ['id', 'name'] },
         {
           model: SupportMessage,
@@ -183,7 +187,44 @@ export async function listSupportTickets(req, res, next) {
       order: [['updatedAt', 'DESC']]
     });
 
-    return res.json({ tickets });
+    const summary = {
+      totalTickets: allTickets.length,
+      newCount: allTickets.filter((t) => t.status === 'New').length,
+      openCount: allTickets.filter((t) => t.status === 'Open').length,
+      assignedCount: allTickets.filter((t) => t.status === 'Assigned').length,
+      waitingCustomerCount: allTickets.filter((t) => t.status === 'Waiting for Customer').length,
+      escalatedCount: allTickets.filter((t) => t.status === 'Waiting for Management').length,
+      resolvedCount: allTickets.filter((t) => t.status === 'Resolved').length,
+      closedCount: allTickets.filter((t) => t.status === 'Closed').length
+    };
+
+    let tickets = allTickets;
+    if (isStaffSupport) {
+      const status = sanitizeText(req.query.status || 'all', 40);
+      const category = sanitizeText(req.query.category || 'all', 40);
+      const priority = sanitizeText(req.query.priority || 'all', 20);
+      const search = sanitizeText(req.query.search || '', 100).toLowerCase();
+      const range = sanitizeText(req.query.range || 'all', 20);
+      const startMs = getSupportRangeStartMs(range);
+
+      if (status !== 'all') tickets = tickets.filter((t) => t.status === status);
+      if (category !== 'all') tickets = tickets.filter((t) => t.category === category);
+      if (priority !== 'all') tickets = tickets.filter((t) => t.priority === priority);
+      if (startMs) {
+        tickets = tickets.filter((t) => new Date(t.createdAt).getTime() >= startMs);
+      }
+      if (search) {
+        tickets = tickets.filter((t) => {
+          const numMatch = (t.ticketNumber || '').toLowerCase().includes(search);
+          const subMatch = (t.subject || '').toLowerCase().includes(search);
+          const nameMatch = (t.customer?.fullName || t.guestName || '').toLowerCase().includes(search);
+          const emailMatch = (t.customer?.email || t.guestEmail || '').toLowerCase().includes(search);
+          return numMatch || subMatch || nameMatch || emailMatch;
+        });
+      }
+    }
+
+    return res.json({ tickets, summary });
   } catch (err) {
     return next(err);
   }
@@ -324,7 +365,7 @@ export async function manageSupportTicket(req, res, next) {
         const staff = await User.findOne({
           where: {
             id: assignedTo,
-            role: { [Op.in]: ['support_staff', 'general_manager', 'super_admin'] },
+            role: { [Op.in]: ['support_staff', 'support_manager', 'general_manager', 'super_admin'] },
             accountStatus: 'active'
           }
         });
@@ -382,12 +423,104 @@ export async function listSupportStaff(req, res, next) {
   try {
     const staff = await User.findAll({
       where: {
-        role: { [Op.in]: ['support_staff', 'general_manager', 'super_admin'] },
+        role: { [Op.in]: ['support_staff', 'support_manager', 'general_manager', 'super_admin'] },
         accountStatus: 'active'
       },
       attributes: ['id', 'fullName', 'email', 'role']
     });
     return res.json(staff);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function forwardTicketRefundRequest(req, res, next) {
+  try {
+    const ticket = await SupportTicket.findByPk(req.params.id, {
+      include: [{ model: Order, as: 'order' }]
+    });
+    if (!ticket) {
+      return res.status(404).json({ error: 'Support ticket not found.' });
+    }
+    if (!ticket.orderId || !ticket.order) {
+      return res.status(400).json({ error: 'This ticket is not linked to an order.' });
+    }
+    if (!ticket.userId) {
+      return res.status(400).json({ error: 'Only registered customer orders can be forwarded as refund requests.' });
+    }
+
+    const requestType = ['Refund', 'Return', 'Exchange'].includes(req.body?.requestType)
+      ? req.body.requestType
+      : 'Refund';
+    const reason = sanitizeText(req.body?.reason || `Forwarded from support ticket ${ticket.ticketNumber}`, 500);
+    const parsedAmt = req.body?.amountCents !== undefined ? parsePositiveInt(req.body.amountCents) : ticket.order.totalCostCents;
+    const amountCents = Math.min(parsedAmt || ticket.order.totalCostCents, ticket.order.totalCostCents);
+
+    if (!amountCents || amountCents <= 0) {
+      return res.status(400).json({ error: 'Valid refund amount is required.' });
+    }
+
+    const payment = await Payment.findOne({ where: { orderId: ticket.order.id } });
+
+    const created = await sequelize.transaction(async (transaction) => {
+      const reqRow = await RefundRequest.create(
+        {
+          orderId: ticket.order.id,
+          paymentId: payment?.id || null,
+          userId: ticket.userId,
+          requestType,
+          amountCents,
+          reason,
+          status: 'Pending'
+        },
+        { transaction }
+      );
+
+      await SupportMessage.create(
+        {
+          ticketId: ticket.id,
+          senderId: req.user.id,
+          senderName: req.user.fullName,
+          senderRole: req.userRole,
+          message: `Forwarded ${requestType} request ($${(amountCents / 100).toFixed(2)}) for order #${ticket.order.id.slice(0, 8)} to Finance Department. Reason: ${reason}`,
+          isInternalNote: true
+        },
+        { transaction }
+      );
+
+      return reqRow;
+    });
+
+    await Promise.all([
+      notifyRole({
+        roleTarget: 'finance_manager',
+        type: 'REFUND_REQUEST',
+        title: `Support Forwarded ${requestType}`,
+        message: `Ticket ${ticket.ticketNumber} forwarded a ${requestType.toLowerCase()} request for order #${ticket.order.id.slice(0, 8)}.`,
+        link: '/admin/finance'
+      }),
+      notifyRole({
+        roleTarget: 'finance_staff',
+        type: 'REFUND_REQUEST',
+        title: `Support Forwarded ${requestType}`,
+        message: `Ticket ${ticket.ticketNumber} forwarded a ${requestType.toLowerCase()} request for order #${ticket.order.id.slice(0, 8)}.`,
+        link: '/admin/finance'
+      })
+    ]);
+
+    await recordActivity({
+      user: req.user,
+      action: 'SUPPORT_FORWARDED_REFUND',
+      entityType: 'RefundRequest',
+      entityId: created.id,
+      newValues: { ticketId: ticket.id, orderId: ticket.order.id, requestType, amountCents },
+      reason
+    });
+
+    return res.status(201).json({
+      refundRequest: created,
+      message: `${requestType} request forwarded to Finance for authorized review.`
+    });
   } catch (err) {
     return next(err);
   }

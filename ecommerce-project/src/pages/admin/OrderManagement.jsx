@@ -46,8 +46,10 @@ function badgeClass(status) {
 
 export function OrderManagement() {
   const [orders, setOrders] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
+  const [paymentStatus, setPaymentStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -60,10 +62,12 @@ export function OrderManagement() {
       const res = await getAdminOrders({
         search: search.trim(),
         status,
+        paymentStatus,
         page,
         limit: 15
       });
       setOrders(res.orders || []);
+      setSummary(res.summary || null);
       setTotalPages(res.totalPages || 1);
       setTotal(res.total || 0);
       setError('');
@@ -72,7 +76,7 @@ export function OrderManagement() {
     } finally {
       setLoading(false);
     }
-  }, [search, status, page]);
+  }, [search, status, paymentStatus, page]);
 
   useEffect(() => {
     loadOrders();
@@ -84,6 +88,31 @@ export function OrderManagement() {
       <OrdersDeliverySubNav />
 
       {error && <div className="auth-alert auth-alert-error" role="alert">{error}</div>}
+
+      {summary && (
+        <div className="admin-stats-grid">
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Pending Confirmation</div>
+            <div className="admin-stat-value">{summary.pendingCount}</div>
+            <div className="admin-stat-sub">Of {summary.totalOrders} total orders</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Processing &amp; Packing</div>
+            <div className="admin-stat-value">{summary.inProgressCount}</div>
+            <div className="admin-stat-sub">{summary.readyForDispatchCount} ready for dispatch</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">In Delivery</div>
+            <div className="admin-stat-value">{summary.outForDeliveryCount}</div>
+            <div className="admin-stat-sub">Assigned or out for delivery</div>
+          </div>
+          <div className="admin-stat-card">
+            <div className="admin-stat-label">Completed &amp; Issues</div>
+            <div className="admin-stat-value">{summary.deliveredCount} delivered</div>
+            <div className="admin-stat-sub">{summary.cancelledOrFailedCount} cancelled / failed / returned</div>
+          </div>
+        </div>
+      )}
 
       <div className="admin-card">
         <div className="admin-toolbar">
@@ -112,6 +141,17 @@ export function OrderManagement() {
               <option value="Delivery Failed">Delivery Failed</option>
               <option value="Cancelled">Cancelled</option>
               <option value="Returned">Returned</option>
+            </select>
+            <select
+              className="admin-select"
+              value={paymentStatus}
+              onChange={(e) => { setPaymentStatus(e.target.value); setPage(1); }}
+            >
+              <option value="all">All Payment Statuses</option>
+              <option value="Pending">Payment Pending</option>
+              <option value="Paid">Paid</option>
+              <option value="Failed">Payment Failed</option>
+              <option value="Refunded">Refunded</option>
             </select>
           </div>
         </div>
@@ -157,9 +197,16 @@ export function OrderManagement() {
                     </td>
                     <td>{o.deliveryAssignment?.driver?.fullName || 'Unassigned'}</td>
                     <td>
-                      <Link to={`/admin/orders/${o.id}`} className="admin-btn admin-btn-secondary">
-                        View / Manage
-                      </Link>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <Link to={`/admin/orders/${o.id}`} className="admin-btn admin-btn-secondary">
+                          View / Manage
+                        </Link>
+                        {!o.deliveryAssignment?.driver && !['Cancelled', 'Delivered', 'Returned'].includes(o.orderStatus) && (
+                          <Link to="/admin/delivery" className="admin-btn admin-btn-primary">
+                            Assign Courier
+                          </Link>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

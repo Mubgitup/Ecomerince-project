@@ -3,6 +3,7 @@ import { requirePermission } from '../middleware/auth.js';
 import { uploadProductImage } from '../middleware/upload.js';
 import {
   listStoreProducts,
+  getStoreProductHistory,
   createStoreProduct,
   updateStoreProduct,
   deleteStoreProduct,
@@ -34,6 +35,7 @@ router.get('/categories', requirePermission('products.read', 'inventory.read'), 
 router.post('/categories', requirePermission('products.write'), createCategory);
 
 router.get('/products', requirePermission('products.read', 'inventory.read'), listStoreProducts);
+router.get('/products/:id/history', requirePermission('products.read', 'inventory.read'), getStoreProductHistory);
 router.post('/products', requirePermission('products.write'), handleUpload, createStoreProduct);
 router.put('/products/:id', requirePermission('products.write'), handleUpload, updateStoreProduct);
 router.delete('/products/:id', requirePermission('products.delete'), deleteStoreProduct);

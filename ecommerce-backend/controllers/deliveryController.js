@@ -99,13 +99,13 @@ export async function listDeliveryAssignments(req, res, next) {
       (req.userPermissions || []).includes('delivery.assign') ||
       (req.userPermissions || []).includes('delivery.exception');
 
-    const where = canManageAll ? {} : { deliveryUserId: req.user.id };
-    if (req.query.status && req.query.status !== 'all') {
-      where.status = sanitizeText(req.query.status, 40);
-    }
+    const baseWhere = canManageAll ? {} : { deliveryUserId: req.user.id };
+    const search = sanitizeText(req.query.search || '', 100).toLowerCase();
+    const statusFilter = sanitizeText(req.query.status || 'all', 40);
+    const delayedOnly = req.query.delayed === 'true' || statusFilter === 'Delayed';
 
-    const assignments = await DeliveryAssignment.findAll({
-      where,
+    const allAssignments = await DeliveryAssignment.findAll({
+      where: baseWhere,
       include: [
         {
           model: Order,
@@ -120,6 +120,40 @@ export async function listDeliveryAssignments(req, res, next) {
       ],
       order: [['updatedAt', 'DESC']]
     });
+
+    const DELAY_THRESHOLD_MS = 48 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const isDelayedAssignment = (a) => {
+      if (['Delivered', 'Failed', 'Returned'].includes(a.status)) return false;
+      const orderTime = Number(a.order?.orderTimeMs || 0);
+      return orderTime > 0 && nowMs - orderTime > DELAY_THRESHOLD_MS;
+    };
+
+    const summary = {
+      totalCount: allAssignments.length,
+      unassignedCount: allAssignments.filter((a) => a.status === 'Pending Assignment').length,
+      activeCount: allAssignments.filter((a) => ['Assigned', 'Accepted', 'Picked Up', 'Out for Delivery'].includes(a.status)).length,
+      deliveredCount: allAssignments.filter((a) => a.status === 'Delivered').length,
+      failedCount: allAssignments.filter((a) => ['Delivery Attempted', 'Failed'].includes(a.status)).length,
+      delayedCount: allAssignments.filter(isDelayedAssignment).length
+    };
+
+    let assignments = allAssignments;
+    if (delayedOnly) {
+      assignments = assignments.filter(isDelayedAssignment);
+    } else if (statusFilter && statusFilter !== 'all') {
+      assignments = assignments.filter((a) => a.status === statusFilter);
+    }
+
+    if (search) {
+      assignments = assignments.filter((a) => {
+        const orderMatch = a.orderId.toLowerCase().includes(search);
+        const nameMatch = (a.order?.deliveryName || '').toLowerCase().includes(search);
+        const addrMatch = (a.order?.deliveryAddress || '').toLowerCase().includes(search);
+        const driverMatch = (a.driver?.fullName || '').toLowerCase().includes(search);
+        return orderMatch || nameMatch || addrMatch || driverMatch;
+      });
+    }
 
     const otpRecords = await DeliveryOtpRecord.findAll({
       where: {
@@ -138,10 +172,15 @@ export async function listDeliveryAssignments(req, res, next) {
 
     const formatted = assignments.map((a) => ({
       ...a.toJSON(),
+      isDelayed: isDelayedAssignment(a),
       otpStatus: latestOtpByAssignment.get(a.id) || null
     }));
 
-    return res.json({ assignments: formatted });
+    return res.json({
+      assignments: formatted,
+      summary,
+      otpProviderConfigured: Boolean(env.smtp.host)
+    });
   } catch (err) {
     return next(err);
   }
@@ -227,7 +266,10 @@ export async function assignDeliveryDriver(req, res, next) {
       newValues: { orderId: order.id, deliveryUserId: driver.id }
     });
 
-    return res.json(assignment);
+    return res.json({
+      ...assignment.toJSON(),
+      otpProviderConfigured: Boolean(env.smtp.host)
+    });
   } catch (err) {
     return next(err);
   }
@@ -315,7 +357,10 @@ export async function updateDeliveryProgress(req, res, next) {
       newValues: { status }
     });
 
-    return res.json(assignment);
+    return res.json({
+      ...assignment.toJSON(),
+      otpProviderConfigured: Boolean(env.smtp.host)
+    });
   } catch (err) {
     return next(err);
   }
@@ -361,7 +406,12 @@ export async function resendDeliveryOtp(req, res, next) {
       await otpRecord.save({ transaction });
     });
 
-    return res.json({ message: 'A new delivery verification OTP has been generated.' });
+    return res.json({
+      message: env.smtp.host
+        ? 'A new delivery verification OTP has been generated and sent.'
+        : 'A new delivery verification OTP was generated in local dev mode (no email/SMS provider configured; check backend server logs).',
+      otpProviderConfigured: Boolean(env.smtp.host)
+    });
   } catch (err) {
     return next(err);
   }

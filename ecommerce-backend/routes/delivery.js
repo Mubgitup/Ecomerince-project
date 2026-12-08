@@ -1,5 +1,5 @@
 import express from 'express';
-import { requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireAuth, requirePasswordChanged, requirePermission } from '../middleware/auth.js';
 import { uploadDeliveryEvidence } from '../middleware/upload.js';
 import {
   listDeliveryDrivers,
@@ -32,15 +32,15 @@ function handleEvidenceUpload(req, res, next) {
 }
 
 // Customer delivery receipt & dispute endpoints
-router.post('/orders/:orderId/customer-confirm', requireAuth, customerConfirmDeliveryWithOtp);
-router.post('/orders/:orderId/dispute', requireAuth, createDeliveryDispute);
+router.post('/orders/:orderId/customer-confirm', requireAuth, requirePasswordChanged, customerConfirmDeliveryWithOtp);
+router.post('/orders/:orderId/dispute', requireAuth, requirePasswordChanged, createDeliveryDispute);
 
 // Staff & Management delivery endpoints
 router.get('/drivers', requirePermission('delivery.assign', 'delivery.exception'), listDeliveryDrivers);
 router.get('/assignments', requirePermission('delivery.execute', 'delivery.assign', 'delivery.exception'), listDeliveryAssignments);
 router.post('/assignments/:orderId/assign', requirePermission('delivery.assign'), assignDeliveryDriver);
 router.put('/assignments/:id/progress', requirePermission('delivery.execute', 'delivery.assign'), updateDeliveryProgress);
-router.post('/assignments/:id/resend-otp', requireAuth, resendDeliveryOtp);
+router.post('/assignments/:id/resend-otp', requireAuth, requirePasswordChanged, resendDeliveryOtp);
 router.post('/assignments/:id/confirm-otp', requirePermission('delivery.execute', 'delivery.assign'), handleEvidenceUpload, confirmDeliveryWithOtp);
 router.post('/assignments/:id/fail', requirePermission('delivery.execute', 'delivery.assign'), handleEvidenceUpload, recordFailedDelivery);
 router.post('/assignments/:id/exception-confirm', requirePermission('delivery.exception'), handleEvidenceUpload, managerExceptionConfirmDelivery);

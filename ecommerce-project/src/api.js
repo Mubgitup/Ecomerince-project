@@ -521,4 +521,58 @@ export async function updateBusinessSetting(key, settingValue) {
   return response.data;
 }
 
+/* Website publishing & public content */
+export async function getPublishedWebsiteContent() {
+  const response = await api.get('/website-content/published');
+  return response.data;
+}
+
+export async function getWebsiteEditorData() {
+  const response = await api.get('/website-content/admin');
+  return response.data;
+}
+
+export async function getWebsitePreview() {
+  const response = await api.get('/website-content/preview');
+  return response.data;
+}
+
+export async function saveWebsiteDraft(content) {
+  const response = await api.put('/website-content/draft', { content });
+  return response.data;
+}
+
+export async function publishWebsiteContent() {
+  const response = await api.post('/website-content/publish');
+  return response.data;
+}
+
+export async function getWebsiteHistory() {
+  const response = await api.get('/website-content/history');
+  return response.data;
+}
+
+export async function restoreWebsiteVersion(id) {
+  const response = await api.post(`/website-content/history/${id}/restore`);
+  return response.data;
+}
+
+export async function uploadWebsiteImage(file) {
+  const formData = new FormData();
+  formData.append('imageFile', file);
+  const response = await api.post('/website-content/upload', formData);
+  return response.data;
+}
+
+/* Owner security controls */
+export async function getSecurityAccounts(params = {}) {
+  const response = await api.get('/security/accounts', { params });
+  return response.data;
+}
+
+export async function unlockSecurityAccount(id, reason) {
+  const response = await api.post(`/security/accounts/${id}/unlock`, { reason });
+  return response.data;
+}
+
 export default api;

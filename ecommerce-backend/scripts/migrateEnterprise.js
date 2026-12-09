@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { env } from '../config/env.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../config/rbac.js';
 import {
@@ -35,6 +36,14 @@ async function getColumnType(tableName, columnName) {
   return rows[0]?.COLUMN_TYPE || '';
 }
 
+async function indexExists(tableName, indexName) {
+  const [rows] = await sequelize.query(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = :db AND TABLE_NAME = :table AND INDEX_NAME = :indexName`,
+    { replacements: { db: env.db.name, table: tableName, indexName } }
+  );
+  return rows.length > 0;
+}
+
 export async function runEnterpriseMigration() {
   console.log(`Running non-destructive enterprise migration on MySQL (${env.db.name})...`);
   await sequelize.authenticate();
@@ -62,6 +71,31 @@ export async function runEnterpriseMigration() {
   if (!(await columnExists('Users', 'lastLoginAt'))) {
     await sequelize.query(`ALTER TABLE Users ADD COLUMN lastLoginAt DATETIME(3) NULL AFTER shippingAddress`);
     console.log('Added Users.lastLoginAt column.');
+  }
+  const loginSecurityColumns = [
+    ['failedLoginAttempts', 'INT NOT NULL DEFAULT 0'],
+    ['loginLockoutLevel', 'TINYINT NOT NULL DEFAULT 0'],
+    ['lastFailedLoginAt', 'DATETIME(3) NULL'],
+    ['lockoutStartedAt', 'DATETIME(3) NULL'],
+    ['lockoutUntil', 'DATETIME(3) NULL']
+  ];
+  for (const [columnName, definition] of loginSecurityColumns) {
+    if (!(await columnExists('Users', columnName))) {
+      await sequelize.query(`ALTER TABLE Users ADD COLUMN \`${columnName}\` ${definition}`);
+      console.log(`Added Users.${columnName} login-security column.`);
+    }
+  }
+  if (!(await indexExists('Users', 'idx_users_lockout_until'))) {
+    await sequelize.query('CREATE INDEX idx_users_lockout_until ON Users (lockoutUntil)');
+  }
+  if (!(await columnExists('ActivityLogs', 'ipAddress'))) {
+    await sequelize.query('ALTER TABLE ActivityLogs ADD COLUMN ipAddress VARCHAR(45) NULL AFTER userRole');
+    console.log('Added ActivityLogs.ipAddress.');
+  }
+  const approvalRequestType = await getColumnType('ApprovalRequests', 'requestType');
+  if (approvalRequestType.toLowerCase().startsWith('enum') && !approvalRequestType.includes("'Expense'")) {
+    await sequelize.query(`ALTER TABLE ApprovalRequests MODIFY COLUMN requestType ENUM('Price Change','Refund','Delivery Exception','Stock Adjustment','Account Change','Expense') NOT NULL`);
+    console.log('Added Expense to ApprovalRequests.requestType.');
   }
 
   if (!(await columnExists('Categories', 'parentId'))) {
@@ -116,7 +150,7 @@ export async function runEnterpriseMigration() {
   await ensureRbacSeeded();
 
   // 3b. Ensure core manager roles include all Section 3 Matrix default permissions
-  for (const slug of ['super_admin', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager']) {
+  for (const slug of ['super_admin', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager', 'general_manager', 'website_manager']) {
     const role = await Role.findOne({ where: { slug } });
     if (!role) continue;
     for (const code of DEFAULT_ROLE_PERMISSIONS[slug] || []) {
@@ -128,6 +162,63 @@ export async function runEnterpriseMigration() {
         });
       }
     }
+  }
+
+  // Remove legacy General Manager edit and staff-management permissions that
+  // granted operational authority beyond cross-department supervision.
+  const generalManager = await Role.findOne({ where: { slug: 'general_manager' } });
+  if (generalManager) {
+    const restrictedCodes = [
+      'products.write', 'products.delete', 'prices.override',
+      'inventory.adjust', 'orders.manage', 'support.reply', 'support.manage',
+      'customers.manage', 'employees.manage', 'rbac.manage', 'settings.manage'
+    ];
+    const restrictedPermissions = await Permission.findAll({
+      where: { code: { [Op.in]: restrictedCodes } },
+      attributes: ['id']
+    });
+    if (restrictedPermissions.length) {
+      await RolePermission.destroy({
+        where: {
+          roleId: generalManager.id,
+          permissionId: { [Op.in]: restrictedPermissions.map((permission) => permission.id) }
+        }
+      });
+    }
+  }
+
+  const storeManager = await Role.findOne({ where: { slug: 'store_manager' } });
+  const directPricePermissions = await Permission.findAll({
+    where: { code: { [Op.in]: ['prices.approve', 'prices.override'] } },
+    attributes: ['id']
+  });
+  if (storeManager && directPricePermissions.length) {
+    await RolePermission.destroy({
+      where: {
+        roleId: storeManager.id,
+        permissionId: { [Op.in]: directPricePermissions.map((permission) => permission.id) }
+      }
+    });
+    await storeManager.update({
+      name: 'Store & Inventory Manager',
+      description: 'Manages products, approved pricing limits, stock movements, and inventory reports.'
+    });
+  }
+
+  const customerRelationsRole = await Role.findOne({ where: { slug: 'support_manager' } });
+  const paymentsReadPermission = await Permission.findOne({ where: { code: 'payments.read' } });
+  if (customerRelationsRole && paymentsReadPermission) {
+    await RolePermission.destroy({ where: { roleId: customerRelationsRole.id, permissionId: paymentsReadPermission.id } });
+    await customerRelationsRole.update({
+      name: 'Customer Relations Manager',
+      description: 'Handles customer records, inquiries, complaints, support cases, and return/refund coordination.'
+    });
+  }
+  if (customerRelationsRole) {
+    await customerRelationsRole.update({
+      name: 'Customer Relations Manager',
+      description: 'Handles customer records, inquiries, complaints, support cases, and return/refund coordination.'
+    });
   }
 
   // 4. Normalize legacy 'admin' -> 'super_admin' and link Users.roleId

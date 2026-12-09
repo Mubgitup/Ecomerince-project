@@ -19,6 +19,10 @@ export const ActivityLog = sequelize.define('ActivityLog', {
     type: DataTypes.STRING(50),
     allowNull: true
   },
+  ipAddress: {
+    type: DataTypes.STRING(45),
+    allowNull: true
+  },
   action: {
     type: DataTypes.STRING(100),
     allowNull: false

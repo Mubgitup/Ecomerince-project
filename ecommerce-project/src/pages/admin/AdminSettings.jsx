@@ -100,7 +100,7 @@ export function AdminSettings() {
           }}
           role="alert"
         >
-          <strong>First-Login Security Requirement:</strong> You are using a temporary initial password. Update your username/email if desired, and change your temporary password below before accessing other management modules.
+          <strong>Temporary Password Active:</strong> You are using an initial password. Change it below to secure your account.
         </div>
       )}
 

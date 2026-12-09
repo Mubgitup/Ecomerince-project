@@ -1,6 +1,6 @@
 import express from 'express';
 import { requireAuth, requirePasswordChanged, requirePermission } from '../middleware/auth.js';
-import { uploadDeliveryEvidence } from '../middleware/upload.js';
+import { uploadDeliveryEvidence, validateUploadedImage } from '../middleware/upload.js';
 import {
   listDeliveryDrivers,
   listDeliveryAssignments,
@@ -21,13 +21,13 @@ const router = express.Router();
 function handleEvidenceUpload(req, res, next) {
   const contentType = req.headers['content-type'] || '';
   if (!contentType.includes('multipart/form-data')) {
-    return next();
+    return validateUploadedImage(req, res, next);
   }
   return uploadDeliveryEvidence.single('evidenceFile')(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || 'Invalid delivery evidence image.' });
     }
-    return next();
+    return validateUploadedImage(req, res, next);
   });
 }
 

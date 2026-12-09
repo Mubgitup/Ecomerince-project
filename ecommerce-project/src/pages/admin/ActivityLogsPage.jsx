@@ -61,6 +61,7 @@ export function ActivityLogsPage() {
                   <th>Action</th>
                   <th>Actor</th>
                   <th>Entity</th>
+                  <th>IP Address</th>
                   <th>Details / Reason</th>
                 </tr>
               </thead>
@@ -74,6 +75,7 @@ export function ActivityLogsPage() {
                       <div style={{ fontSize: '11px', color: '#64748b' }}>{l.userRole || ''}</div>
                     </td>
                     <td>{l.entityType} {l.entityId ? `(${l.entityId.slice(0, 8)})` : ''}</td>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: '12px' }}>{l.ipAddress || '—'}</td>
                     <td style={{ fontSize: '12px', color: '#475569' }}>{l.reason || JSON.stringify(l.newValues || {})}</td>
                   </tr>
                 ))}

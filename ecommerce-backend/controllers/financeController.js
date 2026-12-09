@@ -4,7 +4,9 @@ import {
   RefundRequest,
   Order,
   User,
-  ApprovalRequest
+  ApprovalRequest,
+  BusinessSetting,
+  Expense
 } from '../models/index.js';
 import { PAYMENT_STATUSES } from '../models/Order.js';
 import { parsePositiveInt, sanitizeText } from '../utils/validation.js';
@@ -184,6 +186,109 @@ export async function verifyPayment(req, res, next) {
   }
 }
 
+export async function listExpenses(req, res, next) {
+  try {
+    const status = sanitizeText(req.query.status || 'all', 30);
+    const where = status === 'all' ? {} : { status };
+    const expenses = await Expense.findAll({
+      where,
+      include: [
+        { model: User, as: 'recorder', attributes: ['id', 'fullName', 'email'] },
+        { model: User, as: 'approver', attributes: ['id', 'fullName', 'email'] }
+      ],
+      order: [['expenseDate', 'DESC'], ['createdAt', 'DESC']],
+      limit: 200
+    });
+    return res.json({ expenses });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function recordExpense(req, res, next) {
+  try {
+    const amountCents = parsePositiveInt(req.body.amountCents);
+    const category = sanitizeText(req.body.category || '', 80);
+    const vendor = sanitizeText(req.body.vendor || '', 160);
+    const description = sanitizeText(req.body.description || '', 500);
+    const parsedDate = req.body.expenseDate ? new Date(req.body.expenseDate) : new Date();
+    if (!amountCents || amountCents < 1) return res.status(400).json({ error: 'Expense amount must be a positive integer in cents.' });
+    if (!category || !description) return res.status(400).json({ error: 'Category and description are required.' });
+    if (Number.isNaN(parsedDate.getTime())) return res.status(400).json({ error: 'Expense date is invalid.' });
+
+    const policy = await BusinessSetting.findByPk('approval_policies');
+    const approvalRequired = policy?.settingValue?.expenseApprovalRequired !== false;
+    const configuredThreshold = Number(policy?.settingValue?.expenseApprovalThresholdCents ?? 50000);
+    const thresholdCents = Number.isSafeInteger(configuredThreshold) ? Math.max(0, configuredThreshold) : 50000;
+    const needsApproval = req.userRole !== 'super_admin' && approvalRequired && amountCents >= thresholdCents;
+
+    const expense = await sequelize.transaction(async (transaction) => {
+      const created = await Expense.create({
+        amountCents,
+        category,
+        vendor: vendor || null,
+        description,
+        expenseDate: parsedDate,
+        status: needsApproval ? 'Pending Approval' : 'Approved',
+        recordedBy: req.user.id,
+        approvedBy: needsApproval ? null : req.user.id,
+        reviewedAt: needsApproval ? null : new Date()
+      }, { transaction });
+
+      if (needsApproval) {
+        await ApprovalRequest.create({
+          requestType: 'Expense',
+          entityType: 'Expense',
+          entityId: created.id,
+          requestedBy: req.user.id,
+          requiredLevel: 2,
+          status: 'Pending',
+          payload: { amountCents, category, expenseDate: parsedDate },
+          reason: description
+        }, { transaction });
+      }
+      return created;
+    });
+
+    await recordActivity({
+      user: req.user,
+      action: needsApproval ? 'EXPENSE_APPROVAL_REQUESTED' : 'EXPENSE_RECORDED',
+      entityType: 'Expense',
+      entityId: expense.id,
+      newValues: { amountCents, category, status: expense.status, vendor: vendor || null },
+      reason: description,
+      ipAddress: req.ip
+    });
+
+    if (needsApproval) {
+      await notifyRole({
+        roleTarget: 'general_manager',
+        type: 'EXPENSE_APPROVAL',
+        title: 'Expense approval needed',
+        message: `A ${category} expense requires approval.`,
+        link: '/admin/approvals'
+      });
+      await notifyRole({
+        roleTarget: 'super_admin',
+        type: 'EXPENSE_APPROVAL',
+        title: 'Expense approval needed',
+        message: `A ${category} expense requires approval.`,
+        link: '/admin/approvals'
+      });
+    }
+
+    const fullExpense = await Expense.findByPk(expense.id, {
+      include: [
+        { model: User, as: 'recorder', attributes: ['id', 'fullName', 'email'] },
+        { model: User, as: 'approver', attributes: ['id', 'fullName', 'email'] }
+      ]
+    });
+    return res.status(201).json({ expense: fullExpense, pendingApproval: needsApproval });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function listRefundRequests(req, res, next) {
   try {
     const status = sanitizeText(req.query.status || 'all', 40);
@@ -231,12 +336,16 @@ export async function reviewRefundRequest(req, res, next) {
     const previousStatus = refund.status;
     const cleanNotes = sanitizeText(reviewNotes || '', 500);
 
-    // Large refunds (>= $100) require Manager or Owner approval if initiated by finance_staff
+    const policy = await BusinessSetting.findByPk('approval_policies');
+    const refundApprovalRequired = policy?.settingValue?.refundApprovalRequired !== false;
+    const configuredThreshold = Number(policy?.settingValue?.refundApprovalThresholdCents ?? 10000);
+    const refundApprovalThresholdCents = Number.isFinite(configuredThreshold) ? Math.max(0, configuredThreshold) : 10000;
     if (
-      decision === 'Processed' &&
-      refund.amountCents >= 10000 &&
-      req.userRole === 'finance_staff' &&
-      refund.status !== 'Approved'
+      decision !== 'Rejected' &&
+      refundApprovalRequired &&
+      refund.amountCents >= refundApprovalThresholdCents &&
+      refund.status !== 'Approved' &&
+      req.userRole !== 'super_admin'
     ) {
       await ApprovalRequest.findOrCreate({
         where: { entityType: 'RefundRequest', entityId: refund.id, status: 'Pending' },
@@ -252,6 +361,16 @@ export async function reviewRefundRequest(req, res, next) {
         }
       });
 
+      await recordActivity({
+        user: req.user,
+        action: 'REFUND_APPROVAL_REQUESTED',
+        entityType: 'RefundRequest',
+        entityId: refund.id,
+        newValues: { amountCents: refund.amountCents, thresholdCents: refundApprovalThresholdCents },
+        reason: cleanNotes || refund.reason,
+        ipAddress: req.ip
+      });
+
       await notifyRole({
         roleTarget: 'general_manager',
         type: 'REFUND_APPROVAL',
@@ -262,7 +381,7 @@ export async function reviewRefundRequest(req, res, next) {
 
       return res.status(202).json({
         pendingApproval: true,
-        message: 'Refunds of $100 or more require General Manager or Owner approval first.'
+        message: `Refunds of ${refundApprovalThresholdCents} cents or more require General Manager or Owner approval first.`
       });
     }
 

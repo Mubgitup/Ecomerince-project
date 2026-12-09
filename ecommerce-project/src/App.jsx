@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { WebsiteContentProvider } from './context/WebsiteContentContext.jsx';
 import { ProtectedRoute, AdminProtectedRoute } from './component/ProtectedRoute';
 
 import { HomePages } from './pages/HomePages';
@@ -40,17 +41,23 @@ import { ReportsPage } from './pages/admin/ReportsPage';
 import { ActivityLogsPage } from './pages/admin/ActivityLogsPage';
 import { BusinessSettingsPage } from './pages/admin/BusinessSettingsPage';
 import { AdminSettings } from './pages/admin/AdminSettings';
+import { WebsiteManagement } from './pages/admin/WebsiteManagement.jsx';
+import { AccountSecurityPage } from './pages/admin/AccountSecurityPage.jsx';
+import { WebsiteInfoPage } from './pages/WebsiteInfoPage.jsx';
+import { AdminAccessDenied } from './pages/admin/AdminAccessDenied.jsx';
 
 function App() {
   return (
     <AuthProvider>
       <CartProvider>
+        <WebsiteContentProvider>
         <Routes>
           {/* Public Storefront & Support */}
           <Route path="/" element={<HomePages />} />
           <Route path="/products/:productId" element={<ProductDetailPage />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/support" element={<ContactSupportPage />} />
+          <Route path="/pages/:slug" element={<WebsiteInfoPage />} />
 
           {/* Customer Authentication */}
           <Route path="/login" element={<LoginPage />} />
@@ -87,10 +94,14 @@ function App() {
           <Route path="/admin/reports" element={<AdminProtectedRoute requiredPermissions={['reports.view']}><ReportsPage /></AdminProtectedRoute>} />
           <Route path="/admin/activity-logs" element={<AdminProtectedRoute requiredPermissions={['logs.view']}><ActivityLogsPage /></AdminProtectedRoute>} />
           <Route path="/admin/business-settings" element={<AdminProtectedRoute requireOwner><BusinessSettingsPage /></AdminProtectedRoute>} />
-          <Route path="/admin/settings" element={<AdminProtectedRoute allowPasswordChange><AdminSettings /></AdminProtectedRoute>} />
+          <Route path="/admin/website" element={<AdminProtectedRoute requiredPermissions={['website.view', 'website.content.edit', 'website.publish']}><WebsiteManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/security" element={<AdminProtectedRoute requireOwner><AccountSecurityPage /></AdminProtectedRoute>} />
+          <Route path="/admin/access-denied" element={<AdminProtectedRoute><AdminAccessDenied /></AdminProtectedRoute>} />
+          <Route path="/admin/settings" element={<AdminProtectedRoute><AdminSettings /></AdminProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </WebsiteContentProvider>
       </CartProvider>
     </AuthProvider>
   );

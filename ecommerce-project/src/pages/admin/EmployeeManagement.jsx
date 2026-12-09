@@ -16,6 +16,7 @@ const ASSIGNABLE_ROLES = [
   'finance_manager',
   'support_manager',
   'general_manager',
+  'website_manager',
   'store_staff',
   'inventory_staff',
   'order_staff',

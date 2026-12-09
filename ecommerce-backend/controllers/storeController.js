@@ -9,6 +9,7 @@ import {
   PriceChangeRequest,
   InventoryMovement,
   ApprovalRequest,
+  BusinessSetting,
   User
 } from '../models/index.js';
 import { AVAILABILITY_STATUSES } from '../models/Product.js';
@@ -259,7 +260,21 @@ export async function updateStoreProduct(req, res, next) {
     };
 
     const permSet = new Set(req.userPermissions || []);
-    const canOverridePrice = req.userRole === 'super_admin' || permSet.has('prices.override') || permSet.has('prices.approve');
+    const canOverridePrice = req.userRole === 'super_admin' || permSet.has('prices.override');
+    const policies = await BusinessSetting.findByPk('approval_policies');
+    const configuredLimit = Number(policies?.settingValue?.priceChangeThresholdPercent ?? 10);
+    const priceChangeLimitPercent = Number.isFinite(configuredLimit)
+      ? Math.max(0, Math.min(100, configuredLimit))
+      : 10;
+    const canUpdatePriceWithinLimit = req.userRole === 'store_manager';
+    const isWithinPriceLimit = (current, next) => {
+      const baseline = Math.max(1, Number(current) || 0);
+      return (Math.abs(Number(next) - Number(current || 0)) / baseline) * 100 <= priceChangeLimitPercent;
+    };
+    const rejectUnauthorizedPriceChange = (current, next) => {
+      if (canOverridePrice || next === current) return false;
+      return !canUpdatePriceWithinLimit || !isWithinPriceLimit(current, next);
+    };
 
     if (req.body.name !== undefined) {
       const name = sanitizeText(req.body.name, 255);
@@ -283,9 +298,9 @@ export async function updateStoreProduct(req, res, next) {
       if (nextPrice === null) {
         return res.status(400).json({ error: 'Price must be a non-negative integer.' });
       }
-      if (nextPrice !== product.priceCents && !canOverridePrice) {
+      if (rejectUnauthorizedPriceChange(product.priceCents, nextPrice)) {
         return res.status(403).json({
-          error: 'Direct price modification requires manager/owner approval. Submit a price change proposal instead.'
+          error: `This price change exceeds the Store & Inventory Manager limit of ${priceChangeLimitPercent}%. Submit a price change proposal for approval.`
         });
       }
       product.priceCents = nextPrice;
@@ -300,9 +315,10 @@ export async function updateStoreProduct(req, res, next) {
       if (nextDisc !== null && nextDisc >= product.priceCents) {
         return res.status(400).json({ error: 'Discount price must be lower than regular price.' });
       }
-      if (nextDisc !== product.discountPriceCents && !canOverridePrice) {
+      const currentDiscountBaseline = product.discountPriceCents ?? product.priceCents;
+      if (rejectUnauthorizedPriceChange(currentDiscountBaseline, nextDisc ?? product.priceCents)) {
         return res.status(403).json({
-          error: 'Direct discount price modification requires manager/owner approval.'
+          error: `This discount change exceeds the Store & Inventory Manager limit of ${priceChangeLimitPercent}%. Submit a price change proposal for approval.`
         });
       }
       product.discountPriceCents = nextDisc;
@@ -389,7 +405,7 @@ export async function updateStoreProduct(req, res, next) {
             oldDiscountPriceCents: previousSnapshot.discountPriceCents,
             newDiscountPriceCents: product.discountPriceCents,
             requestedBy: req.user.id,
-            approvedBy: req.user.id,
+            approvedBy: canOverridePrice ? req.user.id : null,
             reason: sanitizeText(req.body.priceReason || 'Direct price update', 300)
           },
           { transaction }
@@ -602,6 +618,9 @@ export async function reviewPriceChange(req, res, next) {
     }
     if (requestRecord.status !== 'Pending') {
       return res.status(400).json({ error: 'This price change request has already been reviewed.' });
+    }
+    if (requestRecord.requestedBy === req.user.id) {
+      return res.status(403).json({ error: 'You cannot approve or reject your own price change request.' });
     }
 
     const cleanNotes = sanitizeText(reviewNotes || '', 500);

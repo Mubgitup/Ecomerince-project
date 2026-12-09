@@ -11,7 +11,7 @@ import { env } from './config/env.js';
 import { sequelize, Product, DeliveryOption } from './models/index.js';
 import { ensureRbacSeeded } from './services/rbacService.js';
 import { seedInitialManagementAccounts } from './scripts/seedManagementAccounts.js';
-import { attachCurrentUser } from './middleware/auth.js';
+import { attachCurrentUser, requirePermission } from './middleware/auth.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { apiLimiter } from './middleware/rateLimiters.js';
 
@@ -30,9 +30,12 @@ import cartItemRoutes from './routes/cartItems.js';
 import orderRoutes from './routes/orders.js';
 import resetRoutes from './routes/reset.js';
 import paymentSummaryRoutes from './routes/paymentSummary.js';
+import websiteContentRoutes from './routes/websiteContent.js';
+import securityRoutes from './routes/security.js';
 
 import { defaultProducts } from './defaultData/defaultProducts.js';
 import { defaultDeliveryOptions } from './defaultData/defaultDeliveryOptions.js';
+import { ensureWebsiteContentState } from './services/websiteContentService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -108,7 +111,19 @@ app.use(
 app.use(attachCurrentUser);
 app.use('/api', csrfProtection);
 
-// Serve product & delivery evidence images
+// Delivery evidence is not public storefront media. Require authenticated
+// delivery/support access before serving evidence files.
+app.use(
+  '/images/delivery-evidence',
+  (req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return next();
+  },
+  requirePermission('delivery.assign', 'delivery.execute', 'delivery.exception', 'support.read'),
+  express.static(path.join(__dirname, 'images', 'delivery-evidence'))
+);
+
+// Public product, brand and website assets
 app.use('/images', express.static(path.join(__dirname, 'images')));
 
 // API Routes
@@ -136,6 +151,8 @@ app.use('/api/cart-items', cartItemRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/reset', resetRoutes);
 app.use('/api/payment-summary', paymentSummaryRoutes);
+app.use('/api/website-content', websiteContentRoutes);
+app.use('/api/security', securityRoutes);
 
 // Serve static files from the dist folder if present
 app.use(express.static(path.join(__dirname, 'dist')));
@@ -171,6 +188,7 @@ try {
   await sequelize.authenticate();
   await sequelize.sync();
   await ensureRbacSeeded();
+  await ensureWebsiteContentState();
   await seedInitialManagementAccounts({ skipDbInit: true });
 
   const deliveryCount = await DeliveryOption.count();

@@ -43,7 +43,7 @@
    ```powershell
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
-3. *(Optional SMTP for Password Reset)*: If `SMTP_HOST` is blank in local development, `POST /api/auth/forgot-password` prints the password reset link in the **backend terminal** instead of sending email (tokens are never returned in HTTP responses or logged in production).
+3. Password recovery uses hashed, single-use, time-limited database tokens. Email delivery is not implemented yet; the API never prints or returns reset tokens. Configure an email delivery provider before enabling customer self-service password recovery.
 
 ---
 
@@ -61,7 +61,7 @@ npm run db:migrate
 # Run non-destructive enterprise RBAC, pricing, finance, delivery & support schema upgrade
 npm run db:migrate:enterprise
 
-# Seed the 5 initial management accounts idempotently (owner, storemanager, orderdeliverymanager, financemanager, supportmanager)
+# Seed the initial management accounts idempotently, including General and Website Managers
 npm run seed:managers
 
 # Or create an additional Business Owner / Super Admin account interactively
@@ -74,9 +74,21 @@ then type the same email again to confirm. This promotes only that existing,
 active account and does not change its password. Do not promote an account
 unless you control it.
 
-With the backend and MySQL running, `npm.cmd run test:auth` runs authentication
+With MySQL and the backend running, `npm.cmd run test:auth` runs authentication
 integration checks using randomly named temporary accounts. The script removes
-those test accounts and their sessions when it finishes.
+those test accounts and their sessions when it finishes. `npm.cmd test` runs
+the database-independent login lockout policy tests.
+
+New General Manager and Website Manager accounts receive randomly generated,
+hashed initial passwords that are not printed. After signing in as Owner, open
+**Staff & Permissions**, find each account, and use **Reset Password** to set a
+temporary password. The employee must change it at first sign-in. Existing
+accounts and passwords are preserved; the seed process does not reset them.
+
+Login failures lock an account after five consecutive attempts: 15 minutes for
+the first lockout and 24 hours thereafter. The Owner can review events and
+manually unlock accounts at **Security Settings**; each manual unlock requires
+a reason and is audited.
 
 In a second PowerShell terminal, install frontend dependencies:
 ```powershell
@@ -109,3 +121,4 @@ Keep **XAMPP MySQL** running whenever the backend is active.
 2. Storefront: open `http://localhost:5173` → products load from MySQL `ecommerce_db`.
 3. Customer auth: click **Register** / **Sign in**, add items to cart, refresh page (session persists), go to **Checkout**, place order, and view **Orders** & **Tracking**.
 4. Admin dashboard: open `http://localhost:5173/admin/login` and sign in with the administrator account created via `npm run create-admin`.
+5. Website Manager: open **Website Management**, save and preview a draft, then publish it. Published branding, navigation, homepage banner, informational pages and footer are read by the storefront API without a frontend rebuild.

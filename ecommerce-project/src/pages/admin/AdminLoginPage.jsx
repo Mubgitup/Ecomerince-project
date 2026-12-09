@@ -35,11 +35,7 @@ export function AdminLoginPage() {
         setError('Access denied. This portal is restricted to management and staff accounts.');
         return;
       }
-      if (user.mustChangePassword) {
-        navigate('/admin/settings', { replace: true });
-      } else {
-        navigate(redirectTo, { replace: true });
-      }
+      navigate(user.mustChangePassword ? '/admin/settings' : redirectTo, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid management credentials.'));
     } finally {

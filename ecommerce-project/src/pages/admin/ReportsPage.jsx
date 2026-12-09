@@ -117,6 +117,7 @@ export function ReportsPage() {
                   {report.inventory && (
                     <>
                       <strong>Total Products:</strong> {report.inventory.totalProducts} ({report.inventory.activeProducts} active)<br />
+                      <strong>Stock Valuation:</strong> {formatMoney(report.inventory.stockValuationCents)}<br />
                       <strong>Low Stock:</strong> {report.inventory.lowStock} &middot; <strong>Out of Stock:</strong> {report.inventory.outOfStock}<br />
                     </>
                   )}
@@ -153,6 +154,47 @@ export function ReportsPage() {
               </div>
             )}
           </div>
+
+          {report.deliveries?.driverPerformance?.length > 0 && (
+            <div className="admin-card">
+              <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Delivery Employee Performance</h3>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Courier</th><th>Total Assigned</th><th>Delivered</th><th>Failed / Attempted</th></tr></thead>
+                  <tbody>
+                    {report.deliveries.driverPerformance.map((d) => (
+                      <tr key={d.driverId}>
+                        <td>{d.driverName}</td>
+                        <td>{d.total}</td>
+                        <td><strong>{d.delivered}</strong></td>
+                        <td>{d.failed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {report.support?.agentPerformance?.length > 0 && (
+            <div className="admin-card">
+              <h3 className="admin-card-title" style={{ marginBottom: '12px' }}>Support Employee Performance</h3>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Agent</th><th>Assigned Tickets</th><th>Resolved / Closed</th></tr></thead>
+                  <tbody>
+                    {report.support.agentPerformance.map((a) => (
+                      <tr key={a.agentId}>
+                        <td>{a.agentName}</td>
+                        <td>{a.assigned}</td>
+                        <td><strong>{a.resolved}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {report.topSellingProducts && (
             <div className="admin-card">

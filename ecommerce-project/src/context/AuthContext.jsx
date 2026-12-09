@@ -12,10 +12,11 @@ const AuthContext = createContext(null);
 export const ROLE_LABELS = {
   super_admin: 'Business Owner / Super Admin',
   admin: 'Business Owner / Super Admin',
-  store_manager: 'Store Manager',
+  store_manager: 'Store & Inventory Manager',
   order_delivery_manager: 'Order & Delivery Manager',
   finance_manager: 'Finance Manager',
-  support_manager: 'Customer Support Manager',
+  support_manager: 'Customer Relations Manager',
+  website_manager: 'Website Manager',
   general_manager: 'General Manager',
   store_staff: 'Store Staff',
   inventory_staff: 'Inventory Staff',
@@ -82,7 +83,7 @@ export function AuthProvider({ children }) {
   const normalizedRole = user?.role === 'admin' ? 'super_admin' : (user?.role || null);
   const isAuthenticated = Boolean(user);
   const isSuperAdmin = normalizedRole === 'super_admin';
-  const isManager = ['general_manager', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager'].includes(normalizedRole);
+  const isManager = ['general_manager', 'store_manager', 'order_delivery_manager', 'finance_manager', 'support_manager', 'website_manager'].includes(normalizedRole);
   const isStaff = Boolean(normalizedRole && normalizedRole !== 'customer');
   const mustChangePassword = Boolean(user?.mustChangePassword);
 

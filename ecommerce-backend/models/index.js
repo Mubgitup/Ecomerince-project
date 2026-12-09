@@ -28,6 +28,9 @@ import { Notification } from './Notification.js';
 import { ActivityLog } from './ActivityLog.js';
 import { ApprovalRequest } from './ApprovalRequest.js';
 import { BusinessSetting } from './BusinessSetting.js';
+import { WebsiteContentState } from './WebsiteContentState.js';
+import { WebsitePublication } from './WebsitePublication.js';
+import { Expense } from './Expense.js';
 
 // RBAC
 Role.belongsToMany(Permission, { through: RolePermission, foreignKey: 'roleId', otherKey: 'permissionId', as: 'permissions' });
@@ -130,6 +133,11 @@ ActivityLog.belongsTo(User, { foreignKey: 'userId', as: 'actor' });
 
 ApprovalRequest.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester' });
 ApprovalRequest.belongsTo(User, { foreignKey: 'reviewedBy', as: 'reviewer' });
+WebsiteContentState.belongsTo(User, { foreignKey: 'draftUpdatedBy', as: 'draftEditor' });
+WebsiteContentState.belongsTo(User, { foreignKey: 'publishedBy', as: 'publisher' });
+WebsitePublication.belongsTo(User, { foreignKey: 'publishedBy', as: 'publisher' });
+Expense.belongsTo(User, { foreignKey: 'recordedBy', as: 'recorder' });
+Expense.belongsTo(User, { foreignKey: 'approvedBy', as: 'approver' });
 
 export {
   sequelize,
@@ -161,5 +169,8 @@ export {
   Notification,
   ActivityLog,
   ApprovalRequest,
-  BusinessSetting
+  BusinessSetting,
+  WebsiteContentState,
+  WebsitePublication,
+  Expense
 };

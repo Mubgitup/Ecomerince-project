@@ -111,6 +111,20 @@ export function AdminSidebar({ isOpen, onClose }) {
       isMatch: (path) => path.startsWith('/admin/activity-logs')
     },
     {
+      to: '/admin/website',
+      label: 'Website Management',
+      icon: <SettingsIcon />,
+      visible: hasAnyPermission('website.view', 'website.content.edit', 'website.publish'),
+      isMatch: (path) => path.startsWith('/admin/website')
+    },
+    {
+      to: '/admin/security',
+      label: 'Security Settings',
+      icon: <ShieldIcon />,
+      visible: isSuperAdmin,
+      isMatch: (path) => path.startsWith('/admin/security')
+    },
+    {
       to: '/admin/settings',
       label: 'Settings',
       icon: <SettingsIcon />,

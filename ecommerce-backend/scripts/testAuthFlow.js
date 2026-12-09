@@ -80,7 +80,7 @@ async function main() {
     console.log('PASS unauthenticated admin API returns 401');
 
     const wrongPasswordJar = await newSessionJar();
-    const wrongPassword = await request('/auth/admin/login', {
+    const wrongPassword = await request('/auth/login', {
       jar: wrongPasswordJar,
       method: 'POST',
       body: { email: testUsers[0].email, password: `${testPassword}wrong` }
@@ -90,20 +90,19 @@ async function main() {
     await logout(wrongPasswordJar);
 
     const customerAdminJar = await newSessionJar();
-    const customerAdminLogin = await request('/auth/admin/login', {
+    const customerAdminLogin = await request('/auth/login', {
       jar: customerAdminJar,
       method: 'POST',
       body: { email: testUsers[1].email, password: testPassword }
     });
-    assert.equal(customerAdminLogin.status, 403, 'customer admin login should be denied');
-    assert.match(customerAdminLogin.data.error, /restricted to administrators/i);
-    const rejectedSession = await request('/auth/me', { jar: customerAdminJar });
-    assert.equal(rejectedSession.data.user, null, 'customer admin login must not create an authenticated session');
-    console.log('PASS admin login rejects customers before creating a session');
+    assert.equal(customerAdminLogin.status, 200, 'customers should use the same login endpoint');
+    const customerDashboard = await request('/admin/dashboard', { jar: customerAdminJar });
+    assert.equal(customerDashboard.status, 403, 'customer sessions must not access management APIs');
+    console.log('PASS customer login is separate from backend management authorization');
     await logout(customerAdminJar);
 
     const adminJar = await newSessionJar();
-    const adminLogin = await request('/auth/admin/login', {
+    const adminLogin = await request('/auth/login', {
       jar: adminJar,
       method: 'POST',
       body: { email: testUsers[0].email, password: testPassword }
@@ -166,13 +165,13 @@ async function main() {
     await logout(registrationJar);
 
     const disabledJar = await newSessionJar();
-    const disabledLogin = await request('/auth/admin/login', {
+    const disabledLogin = await request('/auth/login', {
       jar: disabledJar,
       method: 'POST',
       body: { email: testUsers[2].email, password: testPassword }
     });
-    assert.equal(disabledLogin.status, 403, 'suspended account login should be denied');
-    console.log('PASS suspended account login returns 403');
+    assert.equal(disabledLogin.status, 401, 'suspended account login should be denied without account enumeration');
+    console.log('PASS suspended account login uses a generic failure response');
     await logout(disabledJar);
 
     console.log('All backend authentication integration checks passed.');

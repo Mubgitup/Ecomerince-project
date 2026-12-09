@@ -1,13 +1,19 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Op } from 'sequelize';
-import { sequelize, User, EmployeeProfile, PasswordResetToken } from '../models/index.js';
+import { sequelize, User, EmployeeProfile, PasswordResetToken, Notification } from '../models/index.js';
 import { env } from '../config/env.js';
 import { ensureCsrfToken } from '../middleware/csrf.js';
 import { mergeGuestCartToUser } from '../utils/cartHelper.js';
 import { isValidEmail, isValidUsername, sanitizeText, validatePasswordStrength } from '../utils/validation.js';
 import { getUserPermissions, resolveRoleId } from '../services/rbacService.js';
 import { recordActivity } from '../services/auditService.js';
+import {
+  activeLockoutRemainingMs,
+  clearLoginSecurityState,
+  expireLoginLockout,
+  recordFailedLogin
+} from '../services/loginLockout.js';
 
 const DUMMY_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO7H4e7c7J7uO2a9X0U8mN6h5q4z3y2xW';
 
@@ -132,25 +138,138 @@ export async function login(req, res, next) {
       return res.status(400).json({ error: 'Username or email and password are required.' });
     }
 
-    const user = await User.scope('withPassword').findOne({
+    const account = await User.findOne({
       where: {
         [Op.or]: [{ email: identifier }, { username: identifier }]
-      },
-      include: [{ model: EmployeeProfile, as: 'employeeProfile' }]
+      }
     });
-    const hashToCompare = user ? user.passwordHash : DUMMY_HASH;
-    const isMatch = await bcrypt.compare(password, hashToCompare);
+    const ipAddress = req.ip || req.socket?.remoteAddress || null;
 
-    if (!user || !isMatch) {
+    if (!account) {
+      await bcrypt.compare(password, DUMMY_HASH);
+      await recordActivity({
+        action: 'LOGIN_FAILED',
+        entityType: 'User',
+        newValues: { knownAccount: false },
+        ipAddress
+      });
       return res.status(401).json({ error: 'Invalid username/email or password.' });
     }
 
-    if (user.accountStatus !== 'active') {
-      return res.status(403).json({ error: 'This account has been suspended. Please contact management.' });
+    let lockoutExpired = false;
+    const outcome = await sequelize.transaction(async (transaction) => {
+      const user = await User.scope('withPassword').findByPk(account.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      if (!user || user.accountStatus !== 'active') {
+        await bcrypt.compare(password, DUMMY_HASH);
+        return { kind: 'invalid' };
+      }
+
+      const now = new Date();
+      const remainingMs = activeLockoutRemainingMs(user, now.getTime());
+      if (remainingMs > 0) {
+        return {
+          kind: 'locked',
+          remainingSeconds: Math.max(1, Math.ceil(remainingMs / 1000)),
+          user
+        };
+      }
+
+      if (expireLoginLockout(user, now.getTime())) lockoutExpired = true;
+
+      const isMatch = await bcrypt.compare(password, user.passwordHash);
+      if (!isMatch) {
+        const failure = recordFailedLogin(user, now.getTime());
+        if (failure.locked) {
+          await user.save({ transaction });
+          return {
+            kind: 'locked',
+            justLocked: true,
+            remainingSeconds: failure.remainingSeconds,
+            user
+          };
+        }
+
+        await user.save({ transaction });
+        return { kind: 'invalid', user, failedAttempts: failure.failedAttempts };
+      }
+
+      clearLoginSecurityState(user);
+      user.lastLoginAt = now;
+      await user.save({ transaction });
+      return { kind: 'success', user };
+    });
+
+    if (lockoutExpired) {
+      await recordActivity({
+        user: account,
+        action: 'LOGIN_LOCKOUT_EXPIRED',
+        entityType: 'User',
+        entityId: account.id,
+        ipAddress
+      });
     }
 
-    user.lastLoginAt = new Date();
-    await user.save();
+    if (outcome.kind === 'locked') {
+      await recordActivity({
+        user: outcome.user,
+        action: outcome.justLocked ? 'ACCOUNT_LOCKED' : 'LOGIN_BLOCKED_BY_LOCKOUT',
+        entityType: 'User',
+        entityId: account.id,
+        newValues: { lockoutLevel: outcome.user.loginLockoutLevel, remainingSeconds: outcome.remainingSeconds },
+        ipAddress
+      });
+
+      if (outcome.justLocked) {
+        try {
+          const owners = await User.findAll({ where: { role: 'super_admin', accountStatus: 'active' }, attributes: ['id'] });
+          await Promise.all(owners.map((owner) => Notification.create({
+            userId: owner.id,
+            type: 'SECURITY_LOCKOUT',
+            title: 'Repeated login failures',
+            message: `An account was locked after repeated failed sign-in attempts. Account ID: ${account.id}. Review the activity log for details.`,
+            link: '/admin/security'
+          })));
+        } catch (notificationError) {
+          console.error('Failed to record owner lockout notification:', notificationError.message);
+        }
+      }
+
+      const remainingMinutes = Math.max(1, Math.ceil(outcome.remainingSeconds / 60));
+      return res.status(423).json({
+        error: `Unable to sign in right now. Please try again in ${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}.`,
+        code: 'ACCOUNT_TEMPORARILY_LOCKED',
+        retryAfterSeconds: outcome.remainingSeconds
+      });
+    }
+
+    if (outcome.kind !== 'success') {
+      await recordActivity({
+        user: outcome.user || account,
+        action: 'LOGIN_FAILED',
+        entityType: 'User',
+        entityId: account.id,
+        newValues: { failedAttempts: outcome.failedAttempts || undefined },
+        ipAddress
+      });
+      return res.status(401).json({ error: 'Invalid username/email or password.' });
+    }
+
+    const user = await User.findByPk(account.id, {
+      include: [{ model: EmployeeProfile, as: 'employeeProfile' }]
+    });
+
+    if (lockoutExpired) {
+      await recordActivity({
+        user,
+        action: 'LOGIN_LOCKOUT_RESET',
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress
+      });
+    }
 
     const guestCartId = req.session?.guestCartId;
     await regenerateSession(req);
@@ -173,7 +292,8 @@ export async function login(req, res, next) {
       user,
       action: 'USER_LOGIN',
       entityType: 'User',
-      entityId: user.id
+      entityId: user.id,
+      ipAddress
     });
 
     return res.json({
@@ -243,14 +363,17 @@ export async function forgotPassword(req, res, next) {
       );
     });
 
-    if (!env.isProduction && !env.smtp.host) {
-      const resetUrl = `${env.frontendUrl}/reset-password?token=${rawToken}`;
-      console.log(`[DEV PASSWORD RESET] Reset URL for ${user.email}: ${resetUrl}`);
-    }
+    await recordActivity({
+      user,
+      action: 'PASSWORD_RESET_REQUESTED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: req.ip
+    });
 
     return res.json({
       message: genericMessage,
-      deliveryMode: env.smtp.host ? 'email' : 'development-console'
+      deliveryMode: 'not-configured'
     });
   } catch (err) {
     return next(err);

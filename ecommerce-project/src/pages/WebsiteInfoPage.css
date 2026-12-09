@@ -1,0 +1,71 @@
+.website-public-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f7f8fa;
+  color: #1e293b;
+}
+
+.website-info-page {
+  width: min(920px, calc(100% - 36px));
+  margin: 42px auto;
+  padding: 28px;
+  flex: 1;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.website-info-page h1 {
+  margin: 0 0 18px;
+  color: var(--brand-accent, #243b53);
+}
+
+.website-info-body {
+  white-space: pre-line;
+  line-height: 1.7;
+}
+
+.site-footer {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px 32px;
+  padding: 24px max(24px, calc((100% - 1120px) / 2));
+  background: #0f2b27;
+  color: #e2e8f0;
+  font-size: 14px;
+  order: 3;
+}
+
+.site-footer p {
+  margin: 8px 0 0;
+  color: #cbd5e1;
+}
+
+.site-footer a {
+  color: #b2f5ea;
+  margin-right: 14px;
+  text-decoration: none;
+}
+
+.site-footer nav {
+  display: flex;
+  align-content: start;
+  flex-wrap: wrap;
+  gap: 10px 0;
+}
+
+.site-footer small {
+  grid-column: 1 / -1;
+  color: #94a3b8;
+}
+
+@media (max-width: 600px) {
+  .site-footer {
+    grid-template-columns: 1fr;
+  }
+
+  .site-footer small {
+    grid-column: auto;
+  }
+}

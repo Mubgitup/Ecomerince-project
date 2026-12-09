@@ -18,7 +18,8 @@ import {
   ApprovalRequest,
   PriceChangeRequest,
   ActivityLog,
-  BusinessSetting
+  BusinessSetting,
+  Expense
 } from '../models/index.js';
 import { isStaffRole, normalizeRoleSlug, ROLE_LEVELS } from '../config/rbac.js';
 import { resolveRoleId } from '../services/rbacService.js';
@@ -71,6 +72,59 @@ function inRangeMs(timeMs, startMs, endMs) {
   if (startMs !== null && t < startMs) return false;
   if (endMs !== null && t > endMs) return false;
   return true;
+}
+
+function validateBusinessSettingValue(settingKey, value) {
+  if (settingKey === 'approval_policies') {
+    const priceChangeThresholdPercent = Number(value.priceChangeThresholdPercent ?? 10);
+    const refundApprovalThresholdCents = Number(value.refundApprovalThresholdCents ?? 10000);
+    if (!Number.isFinite(priceChangeThresholdPercent) || priceChangeThresholdPercent < 0 || priceChangeThresholdPercent > 100) {
+      throw Object.assign(new Error('Price change approval limit must be between 0 and 100 percent.'), { statusCode: 400 });
+    }
+    if (!Number.isSafeInteger(refundApprovalThresholdCents) || refundApprovalThresholdCents < 0) {
+      throw Object.assign(new Error('Refund approval threshold must be a non-negative integer amount in cents.'), { statusCode: 400 });
+    }
+    if (typeof value.refundApprovalRequired !== 'boolean' || typeof value.deliveryExceptionRequiresManager !== 'boolean') {
+      throw Object.assign(new Error('Approval policy switches must be true or false.'), { statusCode: 400 });
+    }
+    return { priceChangeThresholdPercent, refundApprovalRequired: value.refundApprovalRequired, refundApprovalThresholdCents, deliveryExceptionRequiresManager: value.deliveryExceptionRequiresManager };
+  }
+
+  if (settingKey === 'store_profile') {
+    const storeName = sanitizeText(value.storeName || '', 100);
+    const supportEmail = sanitizeText(value.supportEmail || '', 191).toLowerCase();
+    if (storeName.length < 2 || !isValidEmail(supportEmail)) {
+      throw Object.assign(new Error('Store name and a valid support email are required.'), { statusCode: 400 });
+    }
+    return {
+      storeName,
+      supportEmail,
+      supportPhone: sanitizeText(value.supportPhone || '', 40),
+      businessHours: sanitizeText(value.businessHours || '', 160)
+    };
+  }
+
+  if (settingKey === 'order_policies') {
+    const otpExpiryMinutes = Number(value.otpExpiryMinutes ?? 20);
+    const maxOtpAttempts = Number(value.maxOtpAttempts ?? 5);
+    const allowedCancellationStatuses = ['Pending', 'Confirmed', 'Processing', 'Packed'];
+    const allowCustomerCancelBeforeStatus = sanitizeText(value.allowCustomerCancelBeforeStatus || 'Packed', 40);
+    if (typeof value.allowBackordersDefault !== 'boolean') {
+      throw Object.assign(new Error('Backorder policy must be true or false.'), { statusCode: 400 });
+    }
+    if (!Number.isInteger(otpExpiryMinutes) || otpExpiryMinutes < 1 || otpExpiryMinutes > 1440) {
+      throw Object.assign(new Error('Delivery OTP expiry must be between 1 and 1440 minutes.'), { statusCode: 400 });
+    }
+    if (!Number.isInteger(maxOtpAttempts) || maxOtpAttempts < 1 || maxOtpAttempts > 10) {
+      throw Object.assign(new Error('Maximum OTP attempts must be between 1 and 10.'), { statusCode: 400 });
+    }
+    if (!allowedCancellationStatuses.includes(allowCustomerCancelBeforeStatus)) {
+      throw Object.assign(new Error('Choose a supported order status for customer cancellation.'), { statusCode: 400 });
+    }
+    return { allowBackordersDefault: value.allowBackordersDefault, otpExpiryMinutes, maxOtpAttempts, allowCustomerCancelBeforeStatus };
+  }
+
+  throw Object.assign(new Error('Unknown business setting.'), { statusCode: 400 });
 }
 
 export async function getUnifiedDashboard(req, res, next) {
@@ -505,6 +559,7 @@ export async function createEmployee(req, res, next) {
           username: username || null,
           email,
           passwordHash,
+          mustChangePassword: true,
           role,
           roleId,
           phone: phone || null,
@@ -663,8 +718,8 @@ export async function resetEmployeePassword(req, res, next) {
     if (targetRole === 'super_admin' && req.userRole !== 'super_admin') {
       return res.status(403).json({ error: 'Cannot reset the Super Admin password.' });
     }
-    if (targetRole === 'general_manager' && req.userRole !== 'super_admin') {
-      return res.status(403).json({ error: 'Only Super Admin can reset a General Manager password.' });
+    if (ROLE_LEVELS[targetRole] === 2 && req.userRole !== 'super_admin') {
+      return res.status(403).json({ error: 'Only the Business Owner can reset a manager password.' });
     }
 
     const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
@@ -674,7 +729,7 @@ export async function resetEmployeePassword(req, res, next) {
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await User.update({ passwordHash }, { where: { id: target.id } });
+    await User.update({ passwordHash, mustChangePassword: true }, { where: { id: target.id } });
 
     await recordActivity({
       user: req.user,
@@ -788,6 +843,9 @@ export async function reviewApprovalRequest(req, res, next) {
     if (approval.status !== 'Pending') {
       return res.status(400).json({ error: 'Approval request has already been reviewed.' });
     }
+    if (approval.requestedBy === req.user.id) {
+      return res.status(403).json({ error: 'You cannot approve or reject an approval request you submitted.' });
+    }
     if (approval.requiredLevel === 1 && req.userRole !== 'super_admin') {
       return res.status(403).json({ error: 'This approval requires Super Admin authority.' });
     }
@@ -800,10 +858,21 @@ export async function reviewApprovalRequest(req, res, next) {
     await approval.save();
 
     // Sync underlying entity if applicable
-    if (approval.entityType === 'RefundRequest' && decision === 'Approved') {
+    if (approval.entityType === 'RefundRequest') {
       await RefundRequest.update(
-        { status: 'Approved', reviewedBy: req.user.id, reviewedAt: new Date(), reviewNotes: cleanNotes },
+        { status: decision, reviewedBy: req.user.id, reviewedAt: new Date(), reviewNotes: cleanNotes },
         { where: { id: approval.entityId, status: 'Pending' } }
+      );
+    }
+    if (approval.entityType === 'Expense') {
+      await Expense.update(
+        {
+          status: decision === 'Approved' ? 'Approved' : 'Rejected',
+          approvedBy: req.user.id,
+          reviewedAt: new Date(),
+          reviewNotes: cleanNotes || null
+        },
+        { where: { id: approval.entityId, status: 'Pending Approval' } }
       );
     }
 
@@ -837,6 +906,17 @@ export async function getBusinessReports(req, res, next) {
     const isOwner = req.userRole === 'super_admin';
 
     const report = { range };
+
+    if (isOwner || permSet.has('expenses.read')) {
+      const expenses = await Expense.findAll({ where: { status: 'Approved' } });
+      const scopedExpenses = expenses.filter((expense) =>
+        inRangeMs(new Date(expense.expenseDate).getTime(), startMs, endMs)
+      );
+      report.expenses = {
+        approvedCount: scopedExpenses.length,
+        approvedTotalCents: scopedExpenses.reduce((sum, expense) => sum + expense.amountCents, 0)
+      };
+    }
 
     if (isOwner || permSet.has('payments.read') || permSet.has('orders.read')) {
       const orders = await Order.unscoped().findAll({ include: [{ model: OrderItem, as: 'items' }] });
@@ -909,35 +989,74 @@ export async function getBusinessReports(req, res, next) {
 
     if (isOwner || permSet.has('inventory.read') || permSet.has('products.read')) {
       const products = await Product.findAll();
+      const activeProductsList = products.filter((p) => p.isActive);
+      const stockValuationCents = activeProductsList.reduce(
+        (sum, p) => sum + (p.priceCents || 0) * (p.stockQuantity || 0),
+        0
+      );
       report.inventory = {
         totalProducts: products.length,
-        activeProducts: products.filter((p) => p.isActive).length,
-        lowStock: products.filter((p) => p.isActive && p.stockQuantity > 0 && p.stockQuantity <= p.lowStockThreshold).length,
-        outOfStock: products.filter((p) => p.isActive && p.stockQuantity === 0).length
+        activeProducts: activeProductsList.length,
+        lowStock: activeProductsList.filter((p) => p.stockQuantity > 0 && p.stockQuantity <= p.lowStockThreshold).length,
+        outOfStock: activeProductsList.filter((p) => p.stockQuantity === 0).length,
+        stockValuationCents
       };
     }
 
     if (isOwner || permSet.has('delivery.assign') || permSet.has('delivery.exception')) {
-      const assignments = await DeliveryAssignment.findAll();
+      const assignments = await DeliveryAssignment.findAll({
+        include: [{ model: User, as: 'driver', attributes: ['id', 'fullName'] }]
+      });
+      const driverPerfMap = new Map();
+      for (const a of assignments) {
+        if (!a.deliveryUserId) continue;
+        const cur = driverPerfMap.get(a.deliveryUserId) || {
+          driverId: a.deliveryUserId,
+          driverName: a.driver?.fullName || 'Courier',
+          total: 0,
+          delivered: 0,
+          failed: 0
+        };
+        cur.total += 1;
+        if (a.status === 'Delivered') cur.delivered += 1;
+        if (a.status === 'Delivery Attempted' || a.status === 'Failed') cur.failed += 1;
+        driverPerfMap.set(a.deliveryUserId, cur);
+      }
       report.deliveries = {
         total: assignments.length,
         delivered: assignments.filter((d) => d.status === 'Delivered').length,
         failed: assignments.filter((d) => d.status === 'Delivery Attempted' || d.status === 'Failed').length,
-        inProgress: assignments.filter((d) => ['Assigned', 'Accepted', 'Picked Up', 'Out for Delivery'].includes(d.status)).length
+        inProgress: assignments.filter((d) => ['Assigned', 'Accepted', 'Picked Up', 'Out for Delivery'].includes(d.status)).length,
+        driverPerformance: Array.from(driverPerfMap.values())
       };
     }
 
     if (isOwner || permSet.has('support.read')) {
-      const tickets = await SupportTicket.findAll();
+      const tickets = await SupportTicket.findAll({
+        include: [{ model: User, as: 'assignee', attributes: ['id', 'fullName'] }]
+      });
       const ticketsByStatus = {};
+      const agentPerfMap = new Map();
       for (const t of tickets) {
         ticketsByStatus[t.status] = (ticketsByStatus[t.status] || 0) + 1;
+        if (t.assignedTo) {
+          const cur = agentPerfMap.get(t.assignedTo) || {
+            agentId: t.assignedTo,
+            agentName: t.assignee?.fullName || 'Support Staff',
+            assigned: 0,
+            resolved: 0
+          };
+          cur.assigned += 1;
+          if (t.status === 'Resolved' || t.status === 'Closed') cur.resolved += 1;
+          agentPerfMap.set(t.assignedTo, cur);
+        }
       }
       report.support = {
         totalTickets: tickets.length,
         unresolvedTickets: tickets.filter((t) => !['Resolved', 'Closed'].includes(t.status)).length,
         escalatedTickets: tickets.filter((t) => t.status === 'Waiting for Management').length,
-        byStatus: ticketsByStatus
+        byStatus: ticketsByStatus,
+        agentPerformance: Array.from(agentPerfMap.values())
       };
     }
 
@@ -1006,7 +1125,7 @@ export async function updateBusinessSetting(req, res, next) {
     }
 
     const previous = setting.settingValue;
-    setting.settingValue = settingValue;
+    setting.settingValue = validateBusinessSettingValue(setting.settingKey, settingValue);
     setting.updatedBy = req.user.id;
     await setting.save();
 
@@ -1016,7 +1135,8 @@ export async function updateBusinessSetting(req, res, next) {
       entityType: 'BusinessSetting',
       entityId: setting.settingKey,
       previousValues: previous,
-      newValues: settingValue
+      newValues: setting.settingValue,
+      ipAddress: req.ip
     });
 
     return res.json(setting);

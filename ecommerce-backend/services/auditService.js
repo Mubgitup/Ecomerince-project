@@ -8,7 +8,8 @@ export async function recordActivity(
     entityId = null,
     previousValues = null,
     newValues = null,
-    reason = null
+    reason = null,
+    ipAddress = null
   },
   options = {}
 ) {
@@ -18,6 +19,7 @@ export async function recordActivity(
         userId: user?.id || null,
         userEmail: user?.email || null,
         userRole: user?.role || null,
+        ipAddress: ipAddress ? String(ipAddress).slice(0, 45) : null,
         action,
         entityType,
         entityId: entityId ? String(entityId) : null,

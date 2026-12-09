@@ -13,7 +13,8 @@ export const ApprovalRequest = sequelize.define('ApprovalRequest', {
       'Refund',
       'Delivery Exception',
       'Stock Adjustment',
-      'Account Change'
+      'Account Change',
+      'Expense'
     ),
     allowNull: false
   },

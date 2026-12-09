@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { pathToFileURL } from 'url';
 import { Op } from 'sequelize';
 import { sequelize, User, EmployeeProfile } from '../models/index.js';
@@ -55,6 +56,24 @@ const INITIAL_MANAGEMENT_ACCOUNTS = [
     department: 'Customer Support',
     jobTitle: 'Customer Support Manager',
     employeeCode: 'MGT-005'
+  },
+  {
+    fullName: 'General Manager',
+    username: 'generalmanager',
+    email: 'generalmanager@ecommerce.local',
+    role: 'general_manager',
+    department: 'Business Operations',
+    jobTitle: 'General Manager',
+    employeeCode: 'MGT-006'
+  },
+  {
+    fullName: 'Website Manager',
+    username: 'websitemanager',
+    email: 'websitemanager@ecommerce.local',
+    role: 'website_manager',
+    department: 'Website Operations',
+    jobTitle: 'Website Manager',
+    employeeCode: 'MGT-007'
   }
 ];
 
@@ -101,6 +120,16 @@ export async function seedInitialManagementAccounts({ skipDbInit = false } = {})
         existing.role === spec.role;
 
       if (isExactMatch) {
+        const profile = await EmployeeProfile.findOne({ where: { userId: existing.id } });
+        if (!profile) {
+          await EmployeeProfile.create({
+            userId: existing.id,
+            department: spec.department,
+            jobTitle: spec.jobTitle,
+            employeeCode: spec.employeeCode,
+            isAvailableForDelivery: false
+          });
+        }
         results.push({ username: existing.username, email: existing.email, role: existing.role, status: 'already_exists' });
       } else {
         const conflictMsg = `Conflict for "${spec.username}" (${spec.role}): existing user ${existing.id} has username="${existing.username}", email="${existing.email}", role="${existing.role}". Existing credentials preserved.`;
@@ -117,7 +146,8 @@ export async function seedInitialManagementAccounts({ skipDbInit = false } = {})
     }
 
     const roleId = await resolveRoleId(spec.role);
-    const passwordHash = await bcrypt.hash(spec.tempPassword, 12);
+    const initialPassword = spec.tempPassword || crypto.randomBytes(32).toString('base64url');
+    const passwordHash = await bcrypt.hash(initialPassword, 12);
 
     const created = await sequelize.transaction(async (transaction) => {
       const user = await User.create(
@@ -156,7 +186,7 @@ export async function seedInitialManagementAccounts({ skipDbInit = false } = {})
       newValues: { username: created.username, email: created.email, role: created.role }
     });
 
-    results.push({ username: created.username, email: created.email, role: created.role, status: 'created' });
+    results.push({ username: created.username, email: created.email, role: created.role, status: 'created_with_owner_reset_required' });
   }
 
   return results;

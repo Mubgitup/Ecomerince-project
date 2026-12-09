@@ -47,6 +47,28 @@ export const User = sequelize.define('User', {
     allowNull: false,
     defaultValue: 'active'
   },
+  failedLoginAttempts: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  loginLockoutLevel: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  lastFailedLoginAt: {
+    type: DataTypes.DATE(3),
+    allowNull: true
+  },
+  lockoutStartedAt: {
+    type: DataTypes.DATE(3),
+    allowNull: true
+  },
+  lockoutUntil: {
+    type: DataTypes.DATE(3),
+    allowNull: true
+  },
   phone: {
     type: DataTypes.STRING(30),
     allowNull: true

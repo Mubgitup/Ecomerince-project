@@ -2,6 +2,10 @@ import { User, EmployeeProfile } from '../models/index.js';
 import { normalizeRoleSlug } from '../config/rbac.js';
 import { getUserPermissions } from '../services/rbacService.js';
 
+function shouldEnforcePasswordChange(user) {
+  return Boolean(user?.mustChangePassword);
+}
+
 export async function attachCurrentUser(req, res, next) {
   try {
     if (!req.session || !req.session.userId) {
@@ -40,7 +44,7 @@ export function requireAuth(req, res, next) {
 }
 
 export function requirePasswordChanged(req, res, next) {
-  if (req.user && req.user.mustChangePassword) {
+  if (shouldEnforcePasswordChange(req.user)) {
     return res.status(403).json({
       error: 'You must change your temporary password before accessing management or operational features.',
       code: 'PASSWORD_CHANGE_REQUIRED'
@@ -56,7 +60,7 @@ export function requireStaff(req, res, next) {
   if (req.userRole === 'customer' || req.userRole === 'guest') {
     return res.status(403).json({ error: 'Staff or management access required.' });
   }
-  if (req.user.mustChangePassword) {
+  if (shouldEnforcePasswordChange(req.user)) {
     return res.status(403).json({
       error: 'You must change your temporary password before accessing management modules.',
       code: 'PASSWORD_CHANGE_REQUIRED'
@@ -72,7 +76,7 @@ export function requireSuperAdmin(req, res, next) {
   if (req.userRole !== 'super_admin') {
     return res.status(403).json({ error: 'Business Owner / Super Admin access required.' });
   }
-  if (req.user.mustChangePassword) {
+  if (shouldEnforcePasswordChange(req.user)) {
     return res.status(403).json({
       error: 'You must change your temporary password before accessing Super Admin controls.',
       code: 'PASSWORD_CHANGE_REQUIRED'
@@ -86,7 +90,7 @@ export function requireRole(...allowedRoles) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    if (req.user.mustChangePassword) {
+    if (shouldEnforcePasswordChange(req.user)) {
       return res.status(403).json({
         error: 'You must change your temporary password first.',
         code: 'PASSWORD_CHANGE_REQUIRED'
@@ -104,7 +108,7 @@ export function requirePermission(...requiredPermissions) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    if (req.user.mustChangePassword) {
+    if (shouldEnforcePasswordChange(req.user)) {
       return res.status(403).json({
         error: 'You must change your temporary password before accessing this module.',
         code: 'PASSWORD_CHANGE_REQUIRED'

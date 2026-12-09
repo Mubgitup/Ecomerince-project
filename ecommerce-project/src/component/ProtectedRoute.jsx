@@ -23,8 +23,7 @@ export function ProtectedRoute({ children }) {
 export function AdminProtectedRoute({
   children,
   requiredPermissions = [],
-  requireOwner = false,
-  allowPasswordChange = false
+  requireOwner = false
 }) {
   const {
     isAuthenticated,
@@ -52,16 +51,16 @@ export function AdminProtectedRoute({
     return <Navigate to="/" replace />;
   }
 
-  if (mustChangePassword && !allowPasswordChange) {
+  if (mustChangePassword && location.pathname !== '/admin/settings') {
     return <Navigate to="/admin/settings" replace />;
   }
 
   if (requireOwner && !isSuperAdmin) {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to="/admin/access-denied" replace />;
   }
 
-  if (requiredPermissions.length > 0 && !hasAnyPermission(...requiredPermissions)) {
-    return <Navigate to="/admin" replace />;
+  if (requiredPermissions.length > 0 && !hasAnyPermission(...requiredPermissions) && location.pathname !== '/admin/access-denied') {
+    return <Navigate to="/admin/access-denied" replace />;
   }
 
   return children;

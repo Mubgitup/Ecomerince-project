@@ -5,6 +5,10 @@ import './HomePages.css';
 import { Header } from '../component/header';
 import { getCategories, getProducts } from '../api.js';
 import { useCart } from '../context/CartContext';
+import { useWebsiteContent } from '../context/WebsiteContentContext.jsx';
+import { SiteFooter } from './WebsiteInfoPage.jsx';
+import './WebsiteInfoPage.css';
+import './StorefrontContent.css';
 
 const IMAGE_FALLBACK =
   'data:image/svg+xml;utf8,' +
@@ -36,6 +40,8 @@ export function HomePages() {
   const [cartNotice, setCartNotice] = useState('');
   const addedTimers = useRef({});
   const { addToCart } = useCart();
+  const website = useWebsiteContent();
+  const homepage = website.homepage || {};
 
   useEffect(() => {
     getCategories().then((data) => setCategories(Array.isArray(data) ? data : [])).catch(() => {});
@@ -150,15 +156,39 @@ export function HomePages() {
   }
 
   const isFiltered = searchTerm.trim().length > 0 || selectedCategory.length > 0 || inStockOnly;
+  const fontStacks = {
+    system: 'system-ui, sans-serif',
+    arial: 'Arial, sans-serif',
+    georgia: 'Georgia, serif',
+    trebuchet: 'Trebuchet MS, sans-serif'
+  };
 
   return (
-    <>
-      <title>Ecommerce Project</title>
+    <div
+      className={`storefront-page theme-${website.appearance?.theme || 'light'}`}
+      style={{
+        '--brand-primary': website.appearance?.primaryColor || '#00bfa6',
+        '--brand-accent': website.appearance?.accentColor || '#243b53',
+        fontFamily: fontStacks[website.appearance?.font] || fontStacks.system
+      }}
+    >
+      <title>{website.brand?.businessName || 'Ecomerince Store'}</title>
       <Header
         onSearch={handleSearch}
         searchTerm={searchTerm}
       />
-      <div className="home-page">
+      {homepage.announcementEnabled && homepage.announcement && <div className="storefront-announcement" role="status">{homepage.announcement}</div>}
+      {homepage.bannerEnabled && (
+        <section className="storefront-hero" style={{ order: homepage.sectionOrder?.indexOf('banner') ?? 0, ...(homepage.bannerImage ? { backgroundImage: `linear-gradient(90deg, rgba(10, 35, 31, .88), rgba(10, 35, 31, .18)), url("${homepage.bannerImage}")` } : {}) }}>
+          <div className="storefront-hero-copy">
+            {homepage.bannerTitle && <h1>{homepage.bannerTitle}</h1>}
+            {homepage.bannerText && <p>{homepage.bannerText}</p>}
+            {homepage.primaryButtonLabel && <Link className="storefront-hero-button" to={homepage.primaryButtonHref || '/'}>{homepage.primaryButtonLabel}</Link>}
+          </div>
+        </section>
+      )}
+      <div className="home-page" style={{ order: homepage.sectionOrder?.indexOf('products') ?? 1 }}>
+        <h1 className="storefront-products-title">{homepage.featuredTitle || 'Products'}</h1>
         <div className="store-filter-bar">
           <div className="store-category-pills">
             <button
@@ -338,6 +368,7 @@ export function HomePages() {
           })}
         </div>
       </div>
-    </>
+      <SiteFooter />
+    </div>
   );
 }

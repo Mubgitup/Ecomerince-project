@@ -5,6 +5,7 @@ export const ROLE_LEVELS = {
   order_delivery_manager: 2,
   finance_manager: 2,
   support_manager: 2,
+  website_manager: 2,
   store_staff: 3,
   order_staff: 3,
   finance_staff: 3,
@@ -23,7 +24,7 @@ export const ROLE_DEFINITIONS = [
   },
   {
     slug: 'store_manager',
-    name: 'Store Manager',
+    name: 'Store & Inventory Manager',
     level: 2,
     description: 'Combines Store Management and Inventory Management: products, categories, pricing, incoming stock, damaged/expired/missing adjustments, and inventory reports.'
   },
@@ -41,9 +42,15 @@ export const ROLE_DEFINITIONS = [
   },
   {
     slug: 'support_manager',
-    name: 'Customer Support Manager',
+    name: 'Customer Relations Manager',
     level: 2,
-    description: 'Handles support tickets, customer inquiries, order support, return/refund coordination, and escalations to Business Owner.'
+    description: 'Handles customer records, inquiries, complaints, support cases, and return/refund coordination.'
+  },
+  {
+    slug: 'website_manager',
+    name: 'Website Manager',
+    level: 2,
+    description: 'Manages approved public website content, branding, navigation, and publishing.'
   },
   {
     slug: 'general_manager',
@@ -126,7 +133,15 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'approvals.review', name: 'Review Operational Approval Requests', category: 'Governance' },
   { code: 'reports.view', name: 'View Business & Financial Reports', category: 'Governance' },
   { code: 'logs.view', name: 'View Activity & Audit Logs', category: 'Governance' },
-  { code: 'settings.manage', name: 'Configure Business Settings', category: 'Governance' }
+  { code: 'settings.manage', name: 'Configure Business Settings', category: 'Governance' },
+  { code: 'expenses.read', name: 'View Expenses', category: 'Finance' },
+  { code: 'expenses.create', name: 'Record Expenses', category: 'Finance' },
+  { code: 'website.view', name: 'View Website Operations', category: 'Website' },
+  { code: 'website.branding.edit', name: 'Edit Website Branding', category: 'Website' },
+  { code: 'website.navigation.edit', name: 'Edit Website Navigation', category: 'Website' },
+  { code: 'website.content.edit', name: 'Edit Website Content', category: 'Website' },
+  { code: 'website.publish', name: 'Publish Website Content', category: 'Website' },
+  { code: 'website.history.view', name: 'View Website Publishing History', category: 'Website' }
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
@@ -136,8 +151,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'products.write',
     'products.delete',
     'prices.propose',
-    'prices.approve',
-    'prices.override',
     'inventory.read',
     'inventory.adjust',
     'reports.view'
@@ -159,16 +172,18 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'products.read',
     'inventory.read',
     'orders.read',
+    'prices.propose',
     'payments.read',
     'payments.verify',
     'refunds.manage',
+    'expenses.read',
+    'expenses.create',
     'reports.view'
   ],
   support_manager: [
     'products.read',
     'inventory.read',
     'orders.read',
-    'payments.read',
     'support.read',
     'support.reply',
     'support.manage',
@@ -178,26 +193,21 @@ export const DEFAULT_ROLE_PERMISSIONS = {
   general_manager: [
     'dashboard.manager',
     'products.read',
-    'products.write',
     'prices.propose',
     'prices.approve',
     'inventory.read',
-    'inventory.adjust',
     'orders.read',
-    'orders.manage',
     'payments.read',
+    'expenses.read',
     'delivery.assign',
     'delivery.exception',
     'support.read',
-    'support.reply',
-    'support.manage',
     'customers.read',
-    'customers.manage',
     'employees.read',
-    'employees.manage',
     'approvals.review',
     'reports.view',
-    'logs.view'
+    'logs.view',
+    'website.view'
   ],
   store_staff: [
     'products.read',
@@ -233,6 +243,15 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'support.manage',
     'orders.read',
     'customers.read'
+  ],
+  website_manager: [
+    'dashboard.manager',
+    'website.view',
+    'website.branding.edit',
+    'website.navigation.edit',
+    'website.content.edit',
+    'website.publish',
+    'website.history.view'
   ],
   customer: []
 };

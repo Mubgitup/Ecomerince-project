@@ -1,5 +1,5 @@
 import express from 'express';
-import { authLimiter } from '../middleware/rateLimiters.js';
+import { authLimiter, loginBurstLimiter, loginDailyLimiter } from '../middleware/rateLimiters.js';
 import {
   getCsrf,
   getMe,
@@ -15,7 +15,7 @@ const router = express.Router();
 router.get('/csrf', getCsrf);
 router.get('/me', getMe);
 router.post('/register', authLimiter, register);
-router.post('/login', authLimiter, login);
+router.post('/login', loginBurstLimiter, loginDailyLimiter, login);
 router.post('/logout', logout);
 router.post('/forgot-password', authLimiter, forgotPassword);
 router.post('/reset-password', authLimiter, resetPassword);

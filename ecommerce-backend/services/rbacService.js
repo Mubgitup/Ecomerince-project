@@ -28,6 +28,9 @@ export const DEFAULT_BUSINESS_SETTINGS = [
       priceChangeRequiresApproval: true,
       priceChangeThresholdPercent: 10,
       refundApprovalRequired: true,
+      refundApprovalThresholdCents: 10000,
+      expenseApprovalRequired: true,
+      expenseApprovalThresholdCents: 50000,
       deliveryExceptionRequiresManager: true
     },
     description: 'Controls which sensitive operational changes require manager or owner approval.'

@@ -5,10 +5,12 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { BellIcon } from './Icons.jsx';
 import { getNotifications } from '../api.js';
+import { useWebsiteContent } from '../context/WebsiteContentContext.jsx';
 
 export function Header({ onSearch, searchTerm = '' }) {
   const { totalQuantity } = useCart();
   const { user, isAuthenticated, isStaff, logout } = useAuth();
+  const website = useWebsiteContent();
   const [draftSearchTerm, setDraftSearchTerm] = useState(searchTerm);
   const [unreadCount, setUnreadCount] = useState(0);
   const navigate = useNavigate();
@@ -57,8 +59,8 @@ export function Header({ onSearch, searchTerm = '' }) {
     <div className="header">
       <div className="left-section">
         <Link to="/" className="header-link">
-          <img className="logo" src="/images/logo-white.png" alt="Logo" />
-          <img className="mobile-logo" src="/images/mobile-logo-white.png" alt="Mobile Logo" />
+          <img className="logo" src={website.brand?.logoUrl || '/images/logo-white.png'} alt={website.brand?.businessName || 'Store'} />
+          <img className="mobile-logo" src={website.brand?.mobileLogoUrl || '/images/mobile-logo-white.png'} alt={website.brand?.businessName || 'Store'} />
         </Link>
       </div>
 
@@ -83,9 +85,19 @@ export function Header({ onSearch, searchTerm = '' }) {
       </form>
 
       <div className="right-section">
-        <Link className="orders-link header-link hide-on-small" to="/support">
-          <span className="orders-text">Support</span>
-        </Link>
+        {(website.navigation || []).filter((item) => item.enabled !== false).map((item) => (
+          <Link key={`${item.href}-${item.label}`} className="orders-link header-link hide-on-small" to={item.href}>
+            <span className="orders-text">{item.label}</span>
+          </Link>
+        ))}
+        <details className="site-mobile-nav">
+          <summary aria-label="Open store navigation">☰</summary>
+          <nav aria-label="Store navigation">
+            {(website.navigation || []).filter((item) => item.enabled !== false).map((item) => (
+              <Link key={`mobile-${item.href}-${item.label}`} to={item.href}>{item.label}</Link>
+            ))}
+          </nav>
+        </details>
 
         {isAuthenticated ? (
           <>

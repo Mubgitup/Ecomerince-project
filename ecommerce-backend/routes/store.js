@@ -1,6 +1,6 @@
 import express from 'express';
 import { requirePermission } from '../middleware/auth.js';
-import { uploadProductImage } from '../middleware/upload.js';
+import { uploadProductImage, validateUploadedImage } from '../middleware/upload.js';
 import {
   listStoreProducts,
   getStoreProductHistory,
@@ -22,13 +22,13 @@ const router = express.Router();
 function handleUpload(req, res, next) {
   const contentType = req.headers['content-type'] || '';
   if (!contentType.includes('multipart/form-data')) {
-    return next();
+    return validateUploadedImage(req, res, next);
   }
   return uploadProductImage.single('imageFile')(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || 'Invalid image upload.' });
     }
-    return next();
+    return validateUploadedImage(req, res, next);
   });
 }
 

@@ -31,6 +31,7 @@ export function FinanceManagement() {
   const [total, setTotal] = useState(0);
   const [refDrafts, setRefDrafts] = useState({});
   const [loading, setLoading] = useState(true);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -93,6 +94,64 @@ export function FinanceManagement() {
       await loadFinance();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to process refund request.'));
+    }
+  }
+
+  async function handleExportCsv() {
+    setError('');
+    setNotice('');
+    setExportingCsv(true);
+    try {
+      const filters = {
+        status: statusFilter,
+        method: methodFilter,
+        range,
+        search: search.trim(),
+        limit: 100
+      };
+      const firstPage = await getFinancePayments({ ...filters, page: 1 });
+      const exportPayments = [...(firstPage.payments || [])];
+      const pageCount = Number.isFinite(Number(firstPage.totalPages))
+        ? Math.max(1, Math.trunc(Number(firstPage.totalPages)))
+        : 1;
+
+      for (let currentPage = 2; currentPage <= pageCount; currentPage += 1) {
+        const result = await getFinancePayments({ ...filters, page: currentPage });
+        exportPayments.push(...(result.payments || []));
+      }
+
+      const rows = [
+        ['Order ID', 'Customer', 'Method', 'Amount ($)', 'Reference', 'Status', 'Date'],
+        ...exportPayments.map((p) => [
+          p.orderId || '',
+          p.customer?.fullName || p.order?.deliveryName || 'Customer',
+          p.paymentMethod || '',
+          ((p.amountCents || 0) / 100).toFixed(2),
+          p.transactionReference || '',
+          p.status || '',
+          p.createdAt ? new Date(p.createdAt).toISOString() : ''
+        ])
+      ];
+      const csvCell = (value) => {
+        const text = value === undefined || value === null ? '' : String(value);
+        const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+        return `"${safeText.replace(/"/g, '""')}"`;
+      };
+      const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `finance-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`Exported ${exportPayments.length} payment${exportPayments.length === 1 ? '' : 's'} to CSV.`);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to export finance transactions.'));
+    } finally {
+      setExportingCsv(false);
     }
   }
 
@@ -163,6 +222,9 @@ export function FinanceManagement() {
               <option value="Failed">Failed</option>
               <option value="Refunded">Refunded</option>
             </select>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={handleExportCsv} disabled={loading || exportingCsv || total === 0}>
+              {exportingCsv ? 'Exporting...' : 'Export CSV'}
+            </button>
           </div>
         </div>
 

@@ -189,6 +189,9 @@ export async function verifyPayment(req, res, next) {
 export async function listExpenses(req, res, next) {
   try {
     const status = sanitizeText(req.query.status || 'all', 30);
+    if (!['all', 'Pending Approval', 'Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a supported expense status filter.' });
+    }
     const where = status === 'all' ? {} : { status };
     const expenses = await Expense.findAll({
       where,
@@ -212,8 +215,10 @@ export async function recordExpense(req, res, next) {
     const vendor = sanitizeText(req.body.vendor || '', 160);
     const description = sanitizeText(req.body.description || '', 500);
     const parsedDate = req.body.expenseDate ? new Date(req.body.expenseDate) : new Date();
-    if (!amountCents || amountCents < 1) return res.status(400).json({ error: 'Expense amount must be a positive integer in cents.' });
-    if (!category || !description) return res.status(400).json({ error: 'Category and description are required.' });
+    if (!amountCents || amountCents < 1 || amountCents > 2147483647) return res.status(400).json({ error: 'Expense amount must be between 1 and 2,147,483,647 cents.' });
+    if (!['Supplies', 'Utilities', 'Rent', 'Delivery', 'Payroll', 'Marketing', 'Equipment', 'Other'].includes(category) || !description) {
+      return res.status(400).json({ error: 'Choose a supported category and provide a description.' });
+    }
     if (Number.isNaN(parsedDate.getTime())) return res.status(400).json({ error: 'Expense date is invalid.' });
 
     const policy = await BusinessSetting.findByPk('approval_policies');

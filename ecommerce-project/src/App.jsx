@@ -30,6 +30,7 @@ import { CategoryManagement } from './pages/admin/CategoryManagement';
 import { OrderManagement } from './pages/admin/OrderManagement';
 import { OrderDetails } from './pages/admin/OrderDetails';
 import { FinanceManagement } from './pages/admin/FinanceManagement';
+import { ExpenseManagement } from './pages/admin/ExpenseManagement.jsx';
 import { DeliveryManagement } from './pages/admin/DeliveryManagement';
 import { SupportManagement } from './pages/admin/SupportManagement';
 import { CustomerManagement } from './pages/admin/CustomerManagement';
@@ -85,9 +86,10 @@ function App() {
           <Route path="/admin/orders" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderManagement /></AdminProtectedRoute>} />
           <Route path="/admin/orders/:id" element={<AdminProtectedRoute requiredPermissions={['orders.read', 'orders.manage']}><OrderDetails /></AdminProtectedRoute>} />
           <Route path="/admin/finance" element={<AdminProtectedRoute requiredPermissions={['payments.read', 'payments.verify', 'refunds.manage']}><FinanceManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/expenses" element={<AdminProtectedRoute requiredPermissions={['expenses.read', 'expenses.create']}><ExpenseManagement /></AdminProtectedRoute>} />
           <Route path="/admin/delivery" element={<AdminProtectedRoute requiredPermissions={['delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read']}><DeliveryManagement /></AdminProtectedRoute>} />
           <Route path="/admin/support" element={<AdminProtectedRoute requiredPermissions={['support.read', 'support.reply', 'support.manage']}><SupportManagement /></AdminProtectedRoute>} />
-          <Route path="/admin/customers" element={<AdminProtectedRoute requiredPermissions={['customers.read', 'customers.manage']}><CustomerManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/customers" element={<AdminProtectedRoute requiredPermissions={['customers.read', 'customers.edit', 'customers.manage']}><CustomerManagement /></AdminProtectedRoute>} />
           <Route path="/admin/employees" element={<AdminProtectedRoute requiredPermissions={['employees.read', 'employees.manage']}><EmployeeManagement /></AdminProtectedRoute>} />
           <Route path="/admin/roles" element={<AdminProtectedRoute requireOwner><RolesPermissionsPage /></AdminProtectedRoute>} />
           <Route path="/admin/approvals" element={<AdminProtectedRoute requiredPermissions={['approvals.review']}><ApprovalsPage /></AdminProtectedRoute>} />

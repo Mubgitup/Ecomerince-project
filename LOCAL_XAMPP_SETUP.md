@@ -15,7 +15,7 @@
    - You do **not** need Apache to run the Node.js Express backend.
 4. Open `http://localhost/phpmyadmin` in your browser to inspect databases and tables.
    - To create the database manually in phpMyAdmin, click **New**, enter `ecommerce_db`, select collation `utf8mb4_unicode_ci`, and click **Create** (or import `ecommerce-backend/database/schema.sql`).
-   - Running `npm run db:migrate` also creates `ecommerce_db` automatically if it does not exist.
+   - Running `npm.cmd run db:migrate` also creates `ecommerce_db` automatically if it does not exist.
 
 ---
 
@@ -43,7 +43,7 @@
    ```powershell
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
-3. Password recovery uses hashed, single-use, time-limited database tokens. Email delivery is not implemented yet; the API never prints or returns reset tokens. Configure an email delivery provider before enabling customer self-service password recovery.
+3. Password recovery email delivery is not implemented. The request API returns the same response whether an account exists and tells the user to contact the store administrator; no unusable reset token is created. Configure an email provider before enabling customer self-service password recovery. The reset endpoint accepts only hashed, single-use, time-limited database token records.
 
 ---
 
@@ -53,19 +53,19 @@ Open PowerShell in the project root (`c:\Users\hp\Desktop\React-course\Ecomerinc
 ```powershell
 # Install backend dependencies
 cd ecommerce-backend
-npm install
+npm.cmd install
 
 # Create MySQL tables and safely migrate existing SQLite records
-npm run db:migrate
+npm.cmd run db:migrate
 
 # Run non-destructive enterprise RBAC, pricing, finance, delivery & support schema upgrade
-npm run db:migrate:enterprise
+npm.cmd run db:migrate:enterprise
 
-# Seed the initial management accounts idempotently, including General and Website Managers
-npm run seed:managers
+# Create the initial Business Owner / Super Admin account interactively
+npm.cmd run create-admin
 
-# Or create an additional Business Owner / Super Admin account interactively
-npm run create-admin
+# Seed remaining management accounts idempotently, including General and Website Managers
+npm.cmd run seed:managers
 ```
 
 If you already registered the account that should be an administrator, run
@@ -93,7 +93,7 @@ a reason and is audited.
 In a second PowerShell terminal, install frontend dependencies:
 ```powershell
 cd ecommerce-project
-npm install
+npm.cmd install
 ```
 
 ---
@@ -103,13 +103,13 @@ npm install
 **Terminal 1 — Node.js / Express Backend (`http://localhost:3000`):**
 ```powershell
 cd ecommerce-backend
-npm run dev
+npm.cmd run dev
 ```
 
 **Terminal 2 — React + Vite Frontend (`http://localhost:5173`):**
 ```powershell
 cd ecommerce-project
-npm run dev
+npm.cmd run dev
 ```
 
 Keep **XAMPP MySQL** running whenever the backend is active.
@@ -120,5 +120,7 @@ Keep **XAMPP MySQL** running whenever the backend is active.
 1. Backend health check: open `http://localhost:3000/api/health` → `{"status":"ok","database":"mysql"}`.
 2. Storefront: open `http://localhost:5173` → products load from MySQL `ecommerce_db`.
 3. Customer auth: click **Register** / **Sign in**, add items to cart, refresh page (session persists), go to **Checkout**, place order, and view **Orders** & **Tracking**.
-4. Admin dashboard: open `http://localhost:5173/admin/login` and sign in with the administrator account created via `npm run create-admin`.
+4. Admin dashboard: open `http://localhost:5173/admin/login` and sign in with the administrator account created via `npm.cmd run create-admin`.
 5. Website Manager: open **Website Management**, save and preview a draft, then publish it. Published branding, navigation, homepage banner, informational pages and footer are read by the storefront API without a frontend rebuild.
+6. Finance Manager: record a low-value expense and a threshold-triggering expense; verify the latter appears in **Staff & Permissions → Approvals** and the approved total appears in reports.
+7. Customer Relations Manager: inspect a customer record and edit permitted name, phone, or shipping address fields; verify the activity log records the change.

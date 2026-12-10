@@ -10,7 +10,7 @@ export const Expense = sequelize.define('Expense', {
   amountCents: {
     type: DataTypes.INTEGER,
     allowNull: false,
-    validate: { min: 1 }
+    validate: { min: 1, max: 2147483647 }
   },
   category: {
     type: DataTypes.STRING(80),

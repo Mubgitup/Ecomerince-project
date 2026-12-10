@@ -78,16 +78,30 @@ function validateBusinessSettingValue(settingKey, value) {
   if (settingKey === 'approval_policies') {
     const priceChangeThresholdPercent = Number(value.priceChangeThresholdPercent ?? 10);
     const refundApprovalThresholdCents = Number(value.refundApprovalThresholdCents ?? 10000);
+    const expenseApprovalThresholdCents = Number(value.expenseApprovalThresholdCents ?? 50000);
     if (!Number.isFinite(priceChangeThresholdPercent) || priceChangeThresholdPercent < 0 || priceChangeThresholdPercent > 100) {
       throw Object.assign(new Error('Price change approval limit must be between 0 and 100 percent.'), { statusCode: 400 });
     }
     if (!Number.isSafeInteger(refundApprovalThresholdCents) || refundApprovalThresholdCents < 0) {
       throw Object.assign(new Error('Refund approval threshold must be a non-negative integer amount in cents.'), { statusCode: 400 });
     }
-    if (typeof value.refundApprovalRequired !== 'boolean' || typeof value.deliveryExceptionRequiresManager !== 'boolean') {
+    if (!Number.isSafeInteger(expenseApprovalThresholdCents) || expenseApprovalThresholdCents < 0) {
+      throw Object.assign(new Error('Expense approval threshold must be a non-negative integer amount in cents.'), { statusCode: 400 });
+    }
+    const refundApprovalRequired = value.refundApprovalRequired ?? true;
+    const expenseApprovalRequired = value.expenseApprovalRequired ?? true;
+    const deliveryExceptionRequiresManager = value.deliveryExceptionRequiresManager ?? true;
+    if (typeof refundApprovalRequired !== 'boolean' || typeof expenseApprovalRequired !== 'boolean' || typeof deliveryExceptionRequiresManager !== 'boolean') {
       throw Object.assign(new Error('Approval policy switches must be true or false.'), { statusCode: 400 });
     }
-    return { priceChangeThresholdPercent, refundApprovalRequired: value.refundApprovalRequired, refundApprovalThresholdCents, deliveryExceptionRequiresManager: value.deliveryExceptionRequiresManager };
+    return {
+      priceChangeThresholdPercent,
+      refundApprovalRequired,
+      refundApprovalThresholdCents,
+      expenseApprovalRequired,
+      expenseApprovalThresholdCents,
+      deliveryExceptionRequiresManager
+    };
   }
 
   if (settingKey === 'store_profile') {
@@ -836,45 +850,54 @@ export async function reviewApprovalRequest(req, res, next) {
       return res.status(400).json({ error: 'Decision must be Approved or Rejected.' });
     }
 
-    const approval = await ApprovalRequest.findByPk(req.params.id);
-    if (!approval) {
-      return res.status(404).json({ error: 'Approval request not found.' });
-    }
-    if (approval.status !== 'Pending') {
-      return res.status(400).json({ error: 'Approval request has already been reviewed.' });
-    }
-    if (approval.requestedBy === req.user.id) {
-      return res.status(403).json({ error: 'You cannot approve or reject an approval request you submitted.' });
-    }
-    if (approval.requiredLevel === 1 && req.userRole !== 'super_admin') {
-      return res.status(403).json({ error: 'This approval requires Super Admin authority.' });
-    }
-
     const cleanNotes = sanitizeText(reviewNotes || '', 500);
-    approval.status = decision;
-    approval.reviewedBy = req.user.id;
-    approval.reviewedAt = new Date();
-    approval.reviewNotes = cleanNotes || null;
-    await approval.save();
+    const result = await sequelize.transaction(async (transaction) => {
+      const approval = await ApprovalRequest.findByPk(req.params.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      if (!approval) return { error: { status: 404, message: 'Approval request not found.' } };
+      if (approval.status !== 'Pending') {
+        return { error: { status: 409, message: 'Approval request has already been reviewed.' } };
+      }
+      if (approval.requestedBy === req.user.id) {
+        return { error: { status: 403, message: 'You cannot approve or reject an approval request you submitted.' } };
+      }
+      if (approval.requiredLevel === 1 && req.userRole !== 'super_admin') {
+        return { error: { status: 403, message: 'This approval requires Super Admin authority.' } };
+      }
 
-    // Sync underlying entity if applicable
-    if (approval.entityType === 'RefundRequest') {
-      await RefundRequest.update(
-        { status: decision, reviewedBy: req.user.id, reviewedAt: new Date(), reviewNotes: cleanNotes },
-        { where: { id: approval.entityId, status: 'Pending' } }
-      );
-    }
-    if (approval.entityType === 'Expense') {
-      await Expense.update(
-        {
-          status: decision === 'Approved' ? 'Approved' : 'Rejected',
-          approvedBy: req.user.id,
-          reviewedAt: new Date(),
-          reviewNotes: cleanNotes || null
-        },
-        { where: { id: approval.entityId, status: 'Pending Approval' } }
-      );
-    }
+      const reviewedAt = new Date();
+      if (approval.entityType === 'RefundRequest') {
+        const [updated] = await RefundRequest.update(
+          { status: decision, reviewedBy: req.user.id, reviewedAt, reviewNotes: cleanNotes || null },
+          { where: { id: approval.entityId, status: 'Pending' }, transaction }
+        );
+        if (!updated) return { error: { status: 409, message: 'The refund request is no longer pending.' } };
+      }
+      if (approval.entityType === 'Expense') {
+        const [updated] = await Expense.update(
+          {
+            status: decision === 'Approved' ? 'Approved' : 'Rejected',
+            approvedBy: req.user.id,
+            reviewedAt,
+            reviewNotes: cleanNotes || null
+          },
+          { where: { id: approval.entityId, status: 'Pending Approval' }, transaction }
+        );
+        if (!updated) return { error: { status: 409, message: 'The expense is no longer pending approval.' } };
+      }
+
+      approval.status = decision;
+      approval.reviewedBy = req.user.id;
+      approval.reviewedAt = reviewedAt;
+      approval.reviewNotes = cleanNotes || null;
+      await approval.save({ transaction });
+      return { approval };
+    });
+
+    if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+    const { approval } = result;
 
     await notifyUser({
       userId: approval.requestedBy,
@@ -890,7 +913,8 @@ export async function reviewApprovalRequest(req, res, next) {
       entityType: 'ApprovalRequest',
       entityId: approval.id,
       newValues: { status: decision, requestType: approval.requestType },
-      reason: cleanNotes
+      reason: cleanNotes,
+      ipAddress: req.ip
     });
 
     return res.json(approval);

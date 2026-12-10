@@ -125,6 +125,7 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'support.reply', name: 'Reply & Manage Assigned Tickets', category: 'Support' },
   { code: 'support.manage', name: 'Assign & Escalate Support Tickets', category: 'Support' },
   { code: 'customers.read', name: 'View Customer Profiles', category: 'Customers' },
+  { code: 'customers.edit', name: 'Edit Permitted Customer Details', category: 'Customers' },
   { code: 'customers.manage', name: 'Suspend or Reactivate Customers', category: 'Customers' },
   { code: 'employees.read', name: 'View Employees & Performance', category: 'Organization' },
   { code: 'employees.manage', name: 'Create & Manage Employees', category: 'Organization' },
@@ -188,6 +189,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'support.reply',
     'support.manage',
     'customers.read',
+    'customers.edit',
     'reports.view'
   ],
   general_manager: [

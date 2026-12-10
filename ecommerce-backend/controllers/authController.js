@@ -342,32 +342,24 @@ export async function forgotPassword(req, res, next) {
       return res.status(400).json({ error: 'Please provide a valid email address.' });
     }
 
-    const genericMessage = 'If an account with that email exists, password reset instructions have been prepared.';
+    const genericMessage = 'If an account with that email exists, reset instructions will be available once password recovery is configured.';
     const user = await User.findOne({ where: { email, accountStatus: 'active' } });
     if (!user) {
-      return res.json({ message: genericMessage });
+      await recordActivity({
+        action: 'PASSWORD_RESET_REQUESTED',
+        entityType: 'User',
+        newValues: { knownAccount: false },
+        ipAddress: req.ip
+      });
+      return res.json({ message: genericMessage, deliveryMode: 'not-configured' });
     }
-
-    const rawToken = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
-
-    await sequelize.transaction(async (transaction) => {
-      await PasswordResetToken.update(
-        { usedAt: new Date() },
-        { where: { userId: user.id, usedAt: null }, transaction }
-      );
-      await PasswordResetToken.create(
-        { userId: user.id, tokenHash, expiresAt },
-        { transaction }
-      );
-    });
 
     await recordActivity({
       user,
       action: 'PASSWORD_RESET_REQUESTED',
       entityType: 'User',
       entityId: user.id,
+      newValues: { deliveryMode: 'not-configured' },
       ipAddress: req.ip
     });
 

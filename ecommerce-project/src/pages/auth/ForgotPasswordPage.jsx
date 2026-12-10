@@ -44,7 +44,7 @@ export function ForgotPasswordPage() {
           </div>
           <h1 className="auth-title">Reset your password</h1>
           <p className="auth-subtitle">
-            Enter your account email address and we will prepare a secure password reset link.
+            Enter your account email address to request password reset instructions.
           </p>
 
           {error && (
@@ -56,9 +56,9 @@ export function ForgotPasswordPage() {
           {success && (
             <div className="auth-alert auth-alert-success" role="status">
               <p>{success}</p>
-              {deliveryMode === 'development-console' && (
+              {deliveryMode === 'not-configured' && (
                 <p style={{ marginTop: '8px', fontSize: '13px' }}>
-                  Local development mode: check the backend server terminal for the generated reset link (expires in 30 minutes).
+                  Password recovery email is not configured yet. Contact the store administrator for help accessing your account.
                 </p>
               )}
             </div>

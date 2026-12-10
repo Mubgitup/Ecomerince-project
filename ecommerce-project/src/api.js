@@ -368,6 +368,11 @@ export async function updateAdminCustomerStatus(id, accountStatus) {
   return response.data;
 }
 
+export async function updateAdminCustomer(id, payload) {
+  const response = await api.put(`/admin/customers/${id}`, payload);
+  return response.data;
+}
+
 /* Finance & Refunds */
 export async function getFinancePayments(params = {}) {
   const response = await api.get('/finance/payments', { params });
@@ -376,6 +381,16 @@ export async function getFinancePayments(params = {}) {
 
 export async function verifyPayment(id, payload) {
   const response = await api.post(`/finance/payments/${id}/verify`, payload);
+  return response.data;
+}
+
+export async function getFinanceExpenses(params = {}) {
+  const response = await api.get('/finance/expenses', { params });
+  return response.data;
+}
+
+export async function createFinanceExpense(payload) {
+  const response = await api.post('/finance/expenses', payload);
   return response.data;
 }
 

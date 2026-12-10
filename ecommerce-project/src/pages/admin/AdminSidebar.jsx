@@ -73,6 +73,13 @@ export function AdminSidebar({ isOpen, onClose }) {
       isMatch: (path) => path.startsWith('/admin/finance')
     },
     {
+      to: '/admin/expenses',
+      label: 'Expenses',
+      icon: <DollarIcon />,
+      visible: hasAnyPermission('expenses.read', 'expenses.create'),
+      isMatch: (path) => path.startsWith('/admin/expenses')
+    },
+    {
       to: '/admin/support',
       label: 'Customer Support',
       icon: <MessageSquareIcon />,
@@ -83,7 +90,7 @@ export function AdminSidebar({ isOpen, onClose }) {
       to: '/admin/customers',
       label: 'Customers',
       icon: <UsersIcon />,
-      visible: hasAnyPermission('customers.read', 'customers.manage'),
+      visible: hasAnyPermission('customers.read', 'customers.edit', 'customers.manage'),
       isMatch: (path) => path.startsWith('/admin/customers')
     },
     {

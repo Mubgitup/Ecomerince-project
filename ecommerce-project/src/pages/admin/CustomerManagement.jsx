@@ -3,6 +3,7 @@ import { AdminLayout } from './AdminLayout.jsx';
 import {
   getAdminCustomers,
   getAdminCustomer,
+  updateAdminCustomer,
   updateAdminCustomerStatus,
   getErrorMessage
 } from '../../api.js';
@@ -15,6 +16,7 @@ function formatMoney(cents) {
 export function CustomerManagement() {
   const { hasAnyPermission } = useAuth();
   const canManageCustomers = hasAnyPermission('customers.manage');
+  const canEditCustomer = hasAnyPermission('customers.edit');
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -26,6 +28,9 @@ export function CustomerManagement() {
   const [notice, setNotice] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({ fullName: '', phone: '', shippingAddress: '' });
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const loadCustomers = useCallback(async () => {
     setLoading(true);
@@ -57,10 +62,41 @@ export function CustomerManagement() {
     try {
       const details = await getAdminCustomer(customerId);
       setSelectedCustomer(details);
+      setProfileForm({
+        fullName: details.fullName || '',
+        phone: details.phone || '',
+        shippingAddress: details.shippingAddress || ''
+      });
+      setEditingProfile(false);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load customer details.'));
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function handleSaveProfile(event) {
+    event.preventDefault();
+    if (!selectedCustomer) return;
+    setSavingProfile(true);
+    setError('');
+    setNotice('');
+    try {
+      await updateAdminCustomer(selectedCustomer.id, profileForm);
+      const details = await getAdminCustomer(selectedCustomer.id);
+      setSelectedCustomer(details);
+      setProfileForm({
+        fullName: details.fullName || '',
+        phone: details.phone || '',
+        shippingAddress: details.shippingAddress || ''
+      });
+      setEditingProfile(false);
+      setNotice('Customer profile updated.');
+      await loadCustomers();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to update customer details.'));
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -199,12 +235,36 @@ export function CustomerManagement() {
             ) : selectedCustomer && (
               <>
                 <h3>{selectedCustomer.fullName}</h3>
-                <p style={{ fontSize: '14px', color: '#475569', lineHeight: 1.6 }}>
-                  <strong>Email:</strong> {selectedCustomer.email}<br />
-                  <strong>Phone:</strong> {selectedCustomer.phone || 'Not provided'}<br />
-                  <strong>Shipping Address:</strong> {selectedCustomer.shippingAddress || 'Not provided'}<br />
-                  <strong>Account Status:</strong> {selectedCustomer.accountStatus}
-                </p>
+                {editingProfile ? (
+                  <form className="admin-form-grid" onSubmit={handleSaveProfile}>
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="customer-edit-name">Full name</label>
+                      <input id="customer-edit-name" className="form-input" value={profileForm.fullName} onChange={(event) => setProfileForm((prev) => ({ ...prev, fullName: event.target.value }))} maxLength="120" required />
+                    </div>
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="customer-edit-phone">Phone</label>
+                      <input id="customer-edit-phone" className="form-input" value={profileForm.phone} onChange={(event) => setProfileForm((prev) => ({ ...prev, phone: event.target.value }))} maxLength="30" />
+                    </div>
+                    <div className="form-field admin-form-full">
+                      <label className="form-label" htmlFor="customer-edit-address">Shipping address</label>
+                      <textarea id="customer-edit-address" className="form-textarea" rows="3" value={profileForm.shippingAddress} onChange={(event) => setProfileForm((prev) => ({ ...prev, shippingAddress: event.target.value }))} maxLength="1000" />
+                    </div>
+                    <div className="admin-modal-actions admin-form-full">
+                      <button className="admin-btn admin-btn-primary" type="submit" disabled={savingProfile}>{savingProfile ? 'Saving...' : 'Save profile'}</button>
+                      <button className="admin-btn admin-btn-secondary" type="button" disabled={savingProfile} onClick={() => setEditingProfile(false)}>Cancel</button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <p style={{ fontSize: '14px', color: '#475569', lineHeight: 1.6 }}>
+                      <strong>Email:</strong> {selectedCustomer.email}<br />
+                      <strong>Phone:</strong> {selectedCustomer.phone || 'Not provided'}<br />
+                      <strong>Shipping Address:</strong> {selectedCustomer.shippingAddress || 'Not provided'}<br />
+                      <strong>Account Status:</strong> {selectedCustomer.accountStatus}
+                    </p>
+                    {canEditCustomer && <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditingProfile(true)}>Edit customer details</button>}
+                  </>
+                )}
 
                 <h4 style={{ margin: '18px 0 8px' }}>Order History ({(selectedCustomer.orders || []).length})</h4>
                 {(selectedCustomer.orders || []).length === 0 ? (

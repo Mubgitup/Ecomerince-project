@@ -79,6 +79,16 @@ export function ReportsPage() {
             </div>
           )}
 
+          {report.expenses && (
+            <div className="admin-stats-grid" style={{ marginTop: 16 }}>
+              <div className="admin-stat-card">
+                <div className="admin-stat-label">Approved Expenses</div>
+                <div className="admin-stat-value">{formatMoney(report.expenses.approvedTotalCents)}</div>
+                <div className="admin-stat-sub">{report.expenses.approvedCount} recorded in this range</div>
+              </div>
+            </div>
+          )}
+
           <div className="admin-two-col">
             {report.orders && (
               <div className="admin-card">

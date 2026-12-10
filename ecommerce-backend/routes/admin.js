@@ -245,6 +245,42 @@ router.get('/customers/:id', requirePermission('customers.read', 'customers.mana
   }
 });
 
+router.put('/customers/:id', requirePermission('customers.edit'), async (req, res, next) => {
+  try {
+    const customer = await User.findOne({ where: { id: req.params.id, role: 'customer' } });
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+    const fullName = sanitizeText(req.body.fullName ?? customer.fullName, 120);
+    const phone = sanitizeText(req.body.phone ?? customer.phone ?? '', 30);
+    const shippingAddress = sanitizeText(req.body.shippingAddress ?? customer.shippingAddress ?? '', 1000);
+    if (fullName.length < 2) return res.status(400).json({ error: 'Customer name must be at least 2 characters.' });
+
+    const previousValues = {
+      fullName: customer.fullName,
+      phone: customer.phone || '',
+      shippingAddress: customer.shippingAddress || ''
+    };
+    customer.fullName = fullName;
+    customer.phone = phone || null;
+    customer.shippingAddress = shippingAddress || null;
+    await customer.save();
+
+    await recordActivity({
+      user: req.user,
+      action: 'CUSTOMER_PROFILE_UPDATED',
+      entityType: 'User',
+      entityId: customer.id,
+      previousValues,
+      newValues: { fullName, phone, shippingAddress },
+      ipAddress: req.ip
+    });
+
+    return res.json(customer.toSafeJSON());
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.put('/customers/:id/status', requirePermission('customers.manage'), async (req, res, next) => {
   try {
     const { accountStatus } = req.body;

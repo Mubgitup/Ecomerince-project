@@ -109,6 +109,7 @@ export function OrderDetails() {
                 <strong>Customer:</strong> {order.user?.fullName || order.deliveryName || 'Legacy / Guest'} ({order.user?.email || 'N/A'})<br />
                 <strong>Delivery Phone:</strong> {order.deliveryPhone || order.user?.phone || 'N/A'}<br />
                 <strong>Delivery Address:</strong> {order.deliveryAddress || order.user?.shippingAddress || 'N/A'}<br />
+                {order.deliveryDate && <><strong>Scheduled Delivery:</strong> {new Date(`${order.deliveryDate}T00:00:00`).toLocaleDateString()} · {order.deliverySnapshot?.timeLabel || `${order.deliveryStartMinute}–${order.deliveryEndMinute}`} {order.deliveryTimeZone || ''}<br /><strong>Delivery Fee Snapshot:</strong> {formatMoney(order.deliverySnapshot?.deliveryFeeCents ?? order.shippingCents)}<br /></>}
                 <strong>Assigned Courier:</strong> {order.deliveryAssignment?.driver?.fullName || 'Not assigned yet'}<br />
                 {order.deliveryNotes && (
                   <>
@@ -171,6 +172,7 @@ export function OrderDetails() {
                   <tr>
                     <th>Image</th>
                     <th>Product Name</th>
+                    <th>Variation</th>
                     <th>Price at Purchase</th>
                     <th>Quantity</th>
                     <th>Line Subtotal</th>
@@ -187,9 +189,10 @@ export function OrderDetails() {
                         />
                       </td>
                       <td style={{ fontWeight: 600 }}>{item.productName}</td>
+                      <td>{item.skuAtPurchase || '—'}{Object.values(item.attributesAtPurchase || {}).length > 0 && <div className="admin-help-text">{Object.values(item.attributesAtPurchase).map((attribute) => `${attribute.name}: ${typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : attribute.value}`).join(' · ')}</div>}</td>
                       <td>{formatMoney(item.priceAtPurchaseCents)}</td>
                       <td>{item.quantity}</td>
-                      <td>{formatMoney(item.priceAtPurchaseCents * item.quantity)}</td>
+                      <td>{formatMoney(item.lineTotalCents ?? item.priceAtPurchaseCents * item.quantity)}</td>
                     </tr>
                   ))}
                 </tbody>

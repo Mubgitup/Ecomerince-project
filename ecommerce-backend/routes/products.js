@@ -1,8 +1,19 @@
 import express from 'express';
 import { Op } from 'sequelize';
-import { Category, Product } from '../models/index.js';
+import { Category, Product, ProductAttribute, ProductVariant } from '../models/index.js';
+import { presentProduct } from '../services/productPresentation.js';
 
 const router = express.Router();
+
+const productIncludes = [
+  {
+    model: Category,
+    as: 'category',
+    attributes: ['id', 'name', 'slug'],
+    include: [{ model: ProductAttribute, as: 'productAttributes', through: { attributes: ['isRequired', 'sortOrder'] } }]
+  },
+  { model: ProductVariant, as: 'variants', where: { isActive: true }, required: false }
+];
 
 router.get('/categories', async (req, res, next) => {
   try {
@@ -34,13 +45,9 @@ router.get('/', async (req, res, next) => {
       }
     }
 
-    if (inStockOnly) {
-      where.stockQuantity = { [Op.gt]: 0 };
-    }
-
     let products = await Product.findAll({
       where,
-      include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }]
+      include: productIncludes
     });
 
     if (search) {
@@ -56,10 +63,9 @@ router.get('/', async (req, res, next) => {
       });
     }
 
-    const effectivePrice = (p) =>
-      p.discountPriceCents !== null && p.discountPriceCents !== undefined && p.discountPriceCents < p.priceCents
-        ? p.discountPriceCents
-        : p.priceCents;
+    products = products.map(presentProduct);
+    if (inStockOnly) products = products.filter((product) => product.stockQuantity > 0);
+    const effectivePrice = (p) => p.priceCents;
 
     if (sort === 'price_asc') {
       products.sort((a, b) => effectivePrice(a) - effectivePrice(b));
@@ -90,11 +96,10 @@ router.get('/:id/related', async (req, res, next) => {
         isActive: true,
         ...(product.categoryId ? { categoryId: product.categoryId } : {})
       },
-      include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }],
+      include: productIncludes,
       limit: 4
     });
-
-    return res.json(related);
+    return res.json(related.map(presentProduct));
   } catch (err) {
     return next(err);
   }
@@ -104,12 +109,12 @@ router.get('/:id', async (req, res, next) => {
   try {
     const product = await Product.findOne({
       where: { id: req.params.id, isActive: true },
-      include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }]
+      include: productIncludes
     });
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    return res.json(product);
+    return res.json(presentProduct(product));
   } catch (err) {
     return next(err);
   }

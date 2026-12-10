@@ -44,6 +44,37 @@ async function indexExists(tableName, indexName) {
   return rows.length > 0;
 }
 
+async function ensureColumn(tableName, columnName, definition) {
+  if (await columnExists(tableName, columnName)) return;
+  await sequelize.query(`ALTER TABLE \`${tableName}\` ADD COLUMN \`${columnName}\` ${definition}`);
+  console.log(`Added ${tableName}.${columnName}.`);
+}
+
+async function ensureJsonObjectColumn(tableName, columnName) {
+  await ensureColumn(tableName, columnName, 'JSON NULL');
+  await sequelize.query(
+    `UPDATE \`${tableName}\` SET \`${columnName}\` = JSON_OBJECT() WHERE \`${columnName}\` IS NULL`
+  );
+  await sequelize.query(
+    `ALTER TABLE \`${tableName}\` MODIFY COLUMN \`${columnName}\` JSON NOT NULL`
+  );
+}
+
+async function dropLegacyCartUniqueIndex() {
+  const [indexes] = await sequelize.query(
+    `SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS indexedColumns, MAX(NON_UNIQUE) AS nonUnique
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = :db AND TABLE_NAME = 'CartItems'
+     GROUP BY INDEX_NAME`,
+    { replacements: { db: env.db.name } }
+  );
+  for (const index of indexes) {
+    if (index.INDEX_NAME !== 'PRIMARY' && Number(index.nonUnique) === 0 && index.indexedColumns === 'cartId,productId') {
+      await sequelize.query(`ALTER TABLE CartItems DROP INDEX \`${index.INDEX_NAME}\``);
+    }
+  }
+}
+
 export async function runEnterpriseMigration() {
   console.log(`Running non-destructive enterprise migration on MySQL (${env.db.name})...`);
   await sequelize.authenticate();
@@ -142,6 +173,35 @@ export async function runEnterpriseMigration() {
   if (!(await columnExists('Orders', 'cancelledAt'))) {
     await sequelize.query(`ALTER TABLE Orders ADD COLUMN cancelledAt DATETIME(3) NULL AFTER cancellationReason`);
   }
+
+  // Product variants remain optional so existing catalog rows and carts keep working.
+  await ensureColumn('CartItems', 'variantId', 'CHAR(36) NULL');
+  await ensureColumn('CartItems', 'variantKey', "VARCHAR(80) NOT NULL DEFAULT 'legacy'");
+  await dropLegacyCartUniqueIndex();
+  if (!(await indexExists('CartItems', 'idx_cart_items_cart_product_variant'))) {
+    await sequelize.query(
+      'CREATE UNIQUE INDEX idx_cart_items_cart_product_variant ON CartItems (cartId, productId, variantKey)'
+    );
+  }
+
+  await ensureColumn('InventoryMovements', 'variantId', 'CHAR(36) NULL');
+  await ensureColumn('OrderItems', 'variantId', 'CHAR(36) NULL');
+  await ensureColumn('OrderItems', 'skuAtPurchase', 'VARCHAR(100) NULL');
+  await ensureColumn('OrderItems', 'lineTotalCents', 'INT NULL');
+  await ensureColumn('OrderItems', 'deliveryDate', 'DATE NULL');
+  await ensureColumn('OrderItems', 'deliveryStartMinute', 'SMALLINT NULL');
+  await ensureColumn('OrderItems', 'deliveryEndMinute', 'SMALLINT NULL');
+  await ensureJsonObjectColumn('OrderItems', 'attributesAtPurchase');
+
+  await ensureColumn('Orders', 'addressIdAtPurchase', 'CHAR(36) NULL');
+  await ensureColumn('Orders', 'deliveryDate', 'DATE NULL');
+  await ensureColumn('Orders', 'deliveryStartMinute', 'SMALLINT NULL');
+  await ensureColumn('Orders', 'deliveryEndMinute', 'SMALLINT NULL');
+  await ensureColumn('Orders', 'deliveryTimeZone', 'VARCHAR(80) NULL');
+  await ensureColumn('Orders', 'deliveryZoneId', 'CHAR(36) NULL');
+  await ensureColumn('Orders', 'deliveryTimeSlotId', 'CHAR(36) NULL');
+  await ensureJsonObjectColumn('Orders', 'deliveryAddressSnapshot');
+  await ensureJsonObjectColumn('Orders', 'deliverySnapshot');
 
   // 2. Create any new tables safely (never force: true)
   await sequelize.sync();

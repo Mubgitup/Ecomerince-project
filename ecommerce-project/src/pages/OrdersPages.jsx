@@ -72,15 +72,16 @@ export function Orders() {
     loadOrders();
   }, [loadOrders]);
 
-  async function handleBuyAgain(productId) {
-    if (!productId || buyingIds.has(productId)) {
+  async function handleBuyAgain(productId, variantId = null) {
+    const buyingKey = `${productId}:${variantId || 'legacy'}`;
+    if (!productId || buyingIds.has(buyingKey)) {
       return;
     }
-    setBuyingIds((prev) => new Set(prev).add(productId));
-    const result = await addToCart(productId, 1);
+    setBuyingIds((prev) => new Set(prev).add(buyingKey));
+    const result = await addToCart(productId, 1, variantId);
     setBuyingIds((prev) => {
       const next = new Set(prev);
-      next.delete(productId);
+      next.delete(buyingKey);
       return next;
     });
     if (result?.ok) {
@@ -207,6 +208,7 @@ export function Orders() {
                       <div className="order-header-label">Total:</div>
                       <div>{formatPrice(order.totalCostCents)}</div>
                     </div>
+                    {order.deliveryDate && <div className="order-schedule-snapshot"><div className="order-header-label">Scheduled delivery:</div><div>{new Date(`${order.deliveryDate}T00:00:00`).toLocaleDateString()} · {order.deliverySnapshot?.timeLabel || `${order.deliveryStartMinute}–${order.deliveryEndMinute}`} {order.deliveryTimeZone || ''}</div></div>}
                     <div>
                       <div className="order-header-label">Order Status:</div>
                       <span className={`order-status-badge status-${statusSlug}`}>
@@ -244,6 +246,8 @@ export function Orders() {
 
                         <div className="product-details">
                           <div className="product-name">{product.name}</div>
+                          {orderProduct.sku && <div className="order-variant-snapshot">SKU: {orderProduct.sku}</div>}
+                          {orderProduct.attributes && <div className="order-variant-snapshot">{Object.values(orderProduct.attributes).map((attribute) => `${attribute.name}: ${typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : attribute.value}`).join(' · ')}</div>}
                           <div className="product-delivery-date">
                             Arriving on: {formatDeliveryDate(orderProduct.estimatedDeliveryTimeMs)}
                           </div>
@@ -251,28 +255,34 @@ export function Orders() {
                           <button
                             className="buy-again-button button-primary"
                             type="button"
-                            disabled={!orderProduct.productId || buyingIds.has(orderProduct.productId)}
-                            onClick={() => handleBuyAgain(orderProduct.productId)}
+                            disabled={!orderProduct.productId || buyingIds.has(`${orderProduct.productId}:${orderProduct.variantId || 'legacy'}`)}
+                            onClick={() => handleBuyAgain(orderProduct.productId, orderProduct.variantId || null)}
                           >
                             <img className="buy-again-icon" src="/images/icons/buy-again.png" alt="" />
                             <span className="buy-again-message">
-                              {buyingIds.has(orderProduct.productId) ? 'Adding...' : 'Add to Cart'}
+                              {buyingIds.has(`${orderProduct.productId}:${orderProduct.variantId || 'legacy'}`) ? 'Adding...' : 'Add to Cart'}
                             </span>
                           </button>
                         </div>
 
                         <div className="product-actions">
                           <Link
-                            to={`/tracking?orderId=${encodeURIComponent(order.id)}&productId=${encodeURIComponent(orderProduct.productId || '')}`}
+                            to={`/tracking?orderId=${encodeURIComponent(order.id)}&productId=${encodeURIComponent(orderProduct.productId || '')}&variantId=${encodeURIComponent(orderProduct.variantId || '')}`}
                             state={{
                               orderId: order.id,
                               orderStatus: order.orderStatus || 'Pending',
                               paymentStatus: order.paymentStatus || 'Pending',
                               statusHistory: order.statusHistory || [],
                               productId: orderProduct.productId,
+                              variantId: orderProduct.variantId,
+                              sku: orderProduct.sku,
+                              attributes: orderProduct.attributes,
                               quantity: orderProduct.quantity,
                               estimatedDeliveryTimeMs: orderProduct.estimatedDeliveryTimeMs,
-                              product
+                              product,
+                              deliveryDate: order.deliveryDate,
+                              deliverySnapshot: order.deliverySnapshot,
+                              deliveryTimeZone: order.deliveryTimeZone
                             }}
                           >
                             <button className="track-package-button button-secondary" type="button">

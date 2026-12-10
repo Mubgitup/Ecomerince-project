@@ -5,6 +5,13 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { recordActivity } from '../services/auditService.js';
 import { isValidEmail, isValidUsername, sanitizeText, validatePasswordStrength } from '../utils/validation.js';
+import {
+  createCustomerAddress,
+  deleteCustomerAddress,
+  listCustomerAddresses,
+  setDefaultCustomerAddress,
+  updateCustomerAddress
+} from '../controllers/customerAddressController.js';
 
 const router = express.Router();
 
@@ -13,6 +20,12 @@ router.use(requireAuth);
 router.get('/profile', (req, res) => {
   res.json({ user: req.user.toSafeJSON() });
 });
+
+router.get('/addresses', listCustomerAddresses);
+router.post('/addresses', createCustomerAddress);
+router.put('/addresses/:id', updateCustomerAddress);
+router.put('/addresses/:id/default', setDefaultCustomerAddress);
+router.delete('/addresses/:id', deleteCustomerAddress);
 
 router.put('/profile', async (req, res, next) => {
   try {

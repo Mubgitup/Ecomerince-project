@@ -15,6 +15,15 @@ export const CartItem = sequelize.define('CartItem', {
     type: DataTypes.UUID,
     allowNull: false
   },
+  variantId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
+  variantKey: {
+    type: DataTypes.STRING(80),
+    allowNull: false,
+    defaultValue: 'legacy'
+  },
   quantity: {
     type: DataTypes.INTEGER,
     allowNull: false,
@@ -37,7 +46,7 @@ export const CartItem = sequelize.define('CartItem', {
   indexes: [
     {
       unique: true,
-      fields: ['cartId', 'productId']
+      fields: ['cartId', 'productId', 'variantKey']
     }
   ],
   defaultScope: {

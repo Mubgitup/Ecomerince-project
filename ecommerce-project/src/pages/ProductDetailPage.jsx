@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Header } from '../component/header.jsx';
-import { getProduct, getRelatedProducts, getErrorMessage } from '../api.js';
+import { createStockNotificationSubscription, getProduct, getRelatedProducts, getErrorMessage } from '../api.js';
 import { useCart } from '../context/CartContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import './HomePages.css';
 
 function formatPrice(priceCents) {
@@ -12,6 +13,8 @@ function formatPrice(priceCents) {
 export function ProductDetailPage() {
   const { productId } = useParams();
   const { addToCart } = useCart();
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,6 +23,9 @@ export function ProductDetailPage() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [cartFeedback, setCartFeedback] = useState('');
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [notifying, setNotifying] = useState(false);
+  const [notifyFeedback, setNotifyFeedback] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -32,6 +38,7 @@ export function ProductDetailPage() {
         ]);
         if (!ignore) {
           setProduct(data);
+          setSelectedVariantId(data.variants?.length === 1 ? data.variants[0].id : '');
           setRelated(Array.isArray(relData) ? relData : []);
           setError('');
         }
@@ -49,26 +56,48 @@ export function ProductDetailPage() {
     };
   }, [productId]);
 
-  const stock = product?.stockQuantity ?? 0;
-  const avail = product?.availabilityStatus || 'In Stock';
-  const isBlocked = avail === 'Coming Soon' || avail === 'Discontinued' || (stock <= 0 && !product?.allowBackorder);
+  const selectedVariant = product?.variants?.find((variant) => variant.id === selectedVariantId) || null;
+  const requiresVariantSelection = Boolean(product?.variants?.length && !selectedVariant);
+  const stock = selectedVariant ? selectedVariant.stockQuantity : product?.stockQuantity ?? 0;
+  const priceCents = selectedVariant?.priceCents ?? product?.priceCents;
+  const discountPriceCents = selectedVariant ? selectedVariant.discountPriceCents : product?.discountPriceCents;
+  const avail = selectedVariant?.availabilityStatus || product?.availabilityStatus || 'In Stock';
+  const canBackorder = selectedVariant ? false : product?.allowBackorder;
+  const isBlocked = requiresVariantSelection || avail === 'Coming Soon' || avail === 'Discontinued' || avail === 'Unavailable' || (stock <= 0 && !canBackorder);
   const hasDiscount =
     product &&
-    product.discountPriceCents !== null &&
-    product.discountPriceCents !== undefined &&
-    product.discountPriceCents < product.priceCents;
+    discountPriceCents !== null &&
+    discountPriceCents !== undefined &&
+    discountPriceCents < priceCents;
 
   async function handleAdd() {
     if (!product || adding || isBlocked) return;
     setAdding(true);
     setCartFeedback('');
-    const result = await addToCart(product.id, quantity);
+    const result = await addToCart(product.id, quantity, selectedVariant?.id || null);
     setAdding(false);
     if (result.ok) {
       setAdded(true);
       setTimeout(() => setAdded(false), 2000);
     } else {
       setCartFeedback(result.error || 'Could not add item to cart.');
+    }
+  }
+
+  async function handleNotifyMe() {
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
+    setNotifying(true);
+    setNotifyFeedback('');
+    try {
+      await createStockNotificationSubscription(product.id, selectedVariant?.id || null);
+      setNotifyFeedback('You will receive an in-app notification when this item is back in stock.');
+    } catch (err) {
+      setNotifyFeedback(getErrorMessage(err, 'Could not save your restock request.'));
+    } finally {
+      setNotifying(false);
     }
   }
 
@@ -127,16 +156,43 @@ export function ProductDetailPage() {
                   </div>
                 </div>
 
+                {product.variants?.length > 0 && (
+                  <div className="product-variant-selectors">
+                    <label htmlFor="product-variant">Choose an option</label>
+                    <select
+                      id="product-variant"
+                      value={selectedVariantId}
+                      onChange={(event) => { setSelectedVariantId(event.target.value); setQuantity(1); setNotifyFeedback(''); }}
+                    >
+                      <option value="">Select a variation</option>
+                      {product.variants.map((variant) => (
+                        <option key={variant.id} value={variant.id}>
+                          {variant.attributes?.map((attribute) => `${attribute.name}: ${typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : attribute.value}`).join(' · ') || variant.sku}
+                          {' — '}{formatPrice(variant.discountPriceCents ?? variant.priceCents)}{variant.stockQuantity <= 0 ? ' · Out of stock' : ` · ${variant.stockQuantity} available`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {selectedVariant?.attributes?.length > 0 && (
+                  <dl className="product-variant-attributes">
+                    {selectedVariant.attributes.map((attribute) => (
+                      <div key={attribute.attributeId}><dt>{attribute.name}</dt><dd>{typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : String(attribute.value)}</dd></div>
+                    ))}
+                  </dl>
+                )}
+
                 <div className="product-detail-price">
                   {hasDiscount ? (
                     <>
-                      <span className="product-discount-price">{formatPrice(product.discountPriceCents)}</span>
+                      <span className="product-discount-price">{formatPrice(discountPriceCents)}</span>
                       <span className="product-original-price" style={{ fontSize: '16px' }}>
-                        {formatPrice(product.priceCents)}
+                        {formatPrice(priceCents)}
                       </span>
                     </>
                   ) : (
-                    formatPrice(product.priceCents)
+                    formatPrice(priceCents)
                   )}
                 </div>
 
@@ -145,7 +201,7 @@ export function ProductDetailPage() {
                     <span className="stock-pill stock-low">{avail}</span>
                   ) : stock <= 0 ? (
                     <span className="stock-pill stock-out">
-                      {product.allowBackorder ? 'Available on Backorder' : 'Out of Stock'}
+                      {canBackorder ? 'Available on Backorder' : 'Out of Stock'}
                     </span>
                   ) : stock <= (product.lowStockThreshold || 10) ? (
                     <span className="stock-pill stock-low">Low Stock ({stock} left)</span>
@@ -172,7 +228,7 @@ export function ProductDetailPage() {
                     aria-label="Select quantity"
                   >
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-                      .filter((n) => product.allowBackorder || n <= Math.max(1, stock))
+                      .filter((n) => canBackorder || n <= Math.max(1, stock))
                       .map((n) => (
                         <option key={n} value={n}>{n}</option>
                       ))}
@@ -184,9 +240,16 @@ export function ProductDetailPage() {
                     disabled={adding || isBlocked}
                     onClick={handleAdd}
                   >
-                    {isBlocked ? avail : adding ? 'Adding...' : 'Add to Cart'}
+                    {requiresVariantSelection ? 'Choose an option' : isBlocked ? avail : adding ? 'Adding...' : 'Add to Cart'}
                   </button>
                 </div>
+
+                {isBlocked && !requiresVariantSelection && stock <= 0 && !canBackorder && (
+                  <button type="button" className="button-secondary product-notify-button" disabled={notifying} onClick={handleNotifyMe}>
+                    {notifying ? 'Saving request…' : 'Notify me when available'}
+                  </button>
+                )}
+                {notifyFeedback && <p role="status" className="product-notify-feedback">{notifyFeedback}</p>}
 
                 {added && (
                   <div className="added-to-cart" style={{ opacity: 1, marginTop: '12px', color: '#198754' }}>

@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import {
   sequelize,
   Product,
+  ProductVariant,
   Category,
   OrderItem,
   CartItem,
@@ -737,9 +738,13 @@ export async function listInventoryAndMovements(req, res, next) {
     const movementType = sanitizeText(req.query.movementType || 'all', 30);
 
     const allProducts = await Product.findAll({
-      include: [{ model: Category, as: 'category', attributes: ['id', 'name', 'slug'] }],
+      include: [
+        { model: Category, as: 'category', attributes: ['id', 'name', 'slug'] },
+        { model: ProductVariant, as: 'variants', attributes: ['id', 'sku', 'stockQuantity'], where: { isActive: true }, required: false }
+      ],
       order: [['stockQuantity', 'ASC'], ['name', 'ASC']]
     });
+    for (const product of allProducts) product.setDataValue('hasVariants', (product.variants || []).length > 0);
 
     let products = allProducts;
     if (search) {
@@ -793,6 +798,9 @@ export async function adjustInventory(req, res, next) {
     const product = await Product.findByPk(req.params.id);
     if (!product) {
       return res.status(404).json({ error: 'Product not found.' });
+    }
+    if (await ProductVariant.count({ where: { productId: product.id, isActive: true } })) {
+      return res.status(409).json({ error: 'This product uses variation-level inventory. Update stock from its Variations page.' });
     }
 
     const { stockQuantity, delta, movementType, lowStockThreshold, reason } = req.body;

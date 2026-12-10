@@ -114,8 +114,8 @@ export async function listDeliveryAssignments(req, res, next) {
           as: 'order',
           attributes: canReadAll
             ? undefined
-            : ['id', 'orderTimeMs', 'orderStatus', 'deliveryName', 'deliveryAddress', 'deliveryPhone', 'deliveryNotes', 'shippingCents'],
-          include: [{ model: OrderItem, as: 'items', attributes: ['id', 'productName', 'quantity', 'productImage'] }]
+            : ['id', 'orderTimeMs', 'orderStatus', 'deliveryName', 'deliveryAddress', 'deliveryPhone', 'deliveryNotes', 'shippingCents', 'deliveryDate', 'deliveryStartMinute', 'deliveryEndMinute', 'deliveryTimeZone', 'deliverySnapshot'],
+          include: [{ model: OrderItem, as: 'items', attributes: ['id', 'productName', 'quantity', 'productImage', 'skuAtPurchase', 'attributesAtPurchase'] }]
         },
         { model: User, as: 'driver', attributes: ['id', 'fullName', 'phone', 'email'] },
         { model: DeliveryAttempt, as: 'attempts', order: [['attemptedAt', 'DESC']] }

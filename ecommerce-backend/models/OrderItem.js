@@ -15,6 +15,24 @@ export const OrderItem = sequelize.define('OrderItem', {
     type: DataTypes.UUID,
     allowNull: true
   },
+  variantId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
+  skuAtPurchase: {
+    type: DataTypes.STRING(100),
+    allowNull: true
+  },
+  attributesAtPurchase: {
+    type: DataTypes.JSON,
+    allowNull: false,
+    defaultValue: {}
+  },
+  lineTotalCents: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    validate: { min: 0 }
+  },
   productName: {
     type: DataTypes.STRING(255),
     allowNull: false
@@ -44,6 +62,18 @@ export const OrderItem = sequelize.define('OrderItem', {
   estimatedDeliveryTimeMs: {
     type: DataTypes.BIGINT,
     allowNull: false
+  },
+  deliveryDate: {
+    type: DataTypes.DATEONLY,
+    allowNull: true
+  },
+  deliveryStartMinute: {
+    type: DataTypes.SMALLINT,
+    allowNull: true
+  },
+  deliveryEndMinute: {
+    type: DataTypes.SMALLINT,
+    allowNull: true
   },
   createdAt: {
     type: DataTypes.DATE(3)

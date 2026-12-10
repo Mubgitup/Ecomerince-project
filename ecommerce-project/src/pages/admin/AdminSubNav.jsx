@@ -29,8 +29,10 @@ export function StoreSubNav() {
         { to: '/admin/products', end: true, label: 'Products', visible: hasAnyPermission('products.read', 'products.write') },
         { to: '/admin/products/new', end: true, label: '+ Add Product', visible: hasAnyPermission('products.write') },
         { to: '/admin/categories', end: true, label: 'Categories & Subcategories', visible: hasAnyPermission('products.write') },
+        { to: '/admin/product-attributes', end: true, label: 'Product Attributes', visible: hasAnyPermission('products.write') },
         { to: '/admin/pricing', end: true, label: 'Price Control', visible: hasAnyPermission('prices.propose', 'prices.approve', 'prices.override') },
-        { to: '/admin/inventory', end: true, label: 'Inventory & Stock', visible: hasAnyPermission('inventory.read', 'inventory.adjust') }
+        { to: '/admin/inventory', end: true, label: 'Inventory & Stock', visible: hasAnyPermission('inventory.read', 'inventory.adjust') },
+        { to: '/admin/inventory/notifications', end: true, label: 'Back-in-Stock Requests', visible: hasAnyPermission('inventory.notifications.manage') }
       ]}
     />
   );
@@ -42,7 +44,8 @@ export function OrdersDeliverySubNav() {
     <TabBar
       tabs={[
         { to: '/admin/orders', end: false, label: 'Customer Orders', visible: hasAnyPermission('orders.read', 'orders.manage') },
-        { to: '/admin/delivery', end: true, label: 'Deliveries & Proof of Delivery', visible: hasAnyPermission('delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read') }
+        { to: '/admin/delivery', end: true, label: 'Deliveries & Proof of Delivery', visible: hasAnyPermission('delivery.execute', 'delivery.assign', 'delivery.exception', 'support.read') },
+        { to: '/admin/delivery/configuration', end: true, label: 'Delivery Schedule & Pricing', visible: hasAnyPermission('delivery.configure') }
       ]}
     />
   );
@@ -54,7 +57,7 @@ export function StaffSubNav() {
     <TabBar
       tabs={[
         { to: '/admin/employees', end: true, label: 'Staff & Managers', visible: hasAnyPermission('employees.read', 'employees.manage') },
-        { to: '/admin/roles', end: true, label: 'Roles & Permissions', visible: isSuperAdmin || hasAnyPermission('rbac.manage') },
+        { to: '/admin/roles', end: true, label: 'Roles & Permissions', visible: isSuperAdmin },
         { to: '/admin/approvals', end: true, label: 'Approvals Queue', visible: hasAnyPermission('approvals.review') }
       ]}
     />
@@ -62,13 +65,13 @@ export function StaffSubNav() {
 }
 
 export function SettingsSubNav() {
-  const { isSuperAdmin, mustChangePassword, hasAnyPermission } = useAuth();
+  const { isSuperAdmin, mustChangePassword } = useAuth();
   if (mustChangePassword) return null;
   return (
     <TabBar
       tabs={[
         { to: '/admin/settings', end: true, label: 'Account & Security', visible: true },
-        { to: '/admin/business-settings', end: true, label: 'Business Settings', visible: isSuperAdmin || hasAnyPermission('settings.manage') }
+        { to: '/admin/business-settings', end: true, label: 'Business Settings', visible: isSuperAdmin }
       ]}
     />
   );

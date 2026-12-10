@@ -1,0 +1,615 @@
+:root {
+  color-scheme: light;
+  --theme-page: #f7f8fa;
+  --theme-surface: #ffffff;
+  --theme-surface-raised: #f1f5f9;
+  --theme-text: #1e293b;
+  --theme-muted: #64748b;
+  --theme-border: #dbe3e8;
+  --theme-input: #ffffff;
+  --theme-link: #008f7d;
+  --theme-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --theme-page: #111827;
+  --theme-surface: #1f2937;
+  --theme-surface-raised: #273449;
+  --theme-text: #e5e7eb;
+  --theme-muted: #a7b2c2;
+  --theme-border: #3c4a5d;
+  --theme-input: #17212f;
+  --theme-link: #5eead4;
+  --theme-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+body {
+  background: var(--theme-page);
+  color: var(--theme-text);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.theme-toggle select {
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+.theme-toggle option {
+  color: #1e293b;
+  background: #ffffff;
+}
+
+.theme-toggle-compact .theme-toggle-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.admin-shell,
+.admin-main,
+.admin-content,
+.home-page,
+.orders-page,
+.tracking-page,
+.account-page,
+.profile-page,
+.notifications-page,
+.support-page,
+.checkout-page,
+.website-public-page,
+.storefront-page {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+.admin-topbar,
+.admin-card,
+.admin-stat-card,
+.product-detail-card,
+.product-card,
+.checkout-card,
+.auth-card,
+.home-product,
+.order-card,
+.account-card,
+.profile-card,
+.notification-card,
+.website-public-page .website-info-page,
+.header .site-mobile-nav nav {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+  box-shadow: var(--theme-shadow);
+}
+
+.admin-table,
+.admin-table th,
+.admin-table td,
+.admin-table-wrap,
+.admin-tabs,
+.admin-toolbar,
+.form-input,
+.form-textarea,
+.admin-input,
+.admin-select,
+.admin-search,
+.search-bar,
+.checkout-page input,
+.checkout-page select,
+.checkout-page textarea,
+.auth-page input,
+.auth-page select,
+.auth-page textarea {
+  background-color: var(--theme-input);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+.admin-stat-label,
+.admin-stat-sub,
+.admin-empty,
+.field-hint,
+.auth-subtitle,
+.product-quantity,
+.checkout-status-message,
+.home-status-message,
+.profile-description {
+  color: var(--theme-muted);
+}
+
+.admin-table th,
+.admin-table tbody tr:nth-child(even),
+.admin-toolbar,
+.admin-filters,
+.admin-badge-muted,
+.update-quantity-link,
+.delete-quantity-link {
+  background-color: var(--theme-surface-raised);
+}
+
+.admin-table th,
+.admin-table td,
+.admin-card,
+.admin-stat-card,
+.admin-input,
+.admin-select,
+.form-input,
+.form-textarea,
+.search-bar,
+.admin-search,
+.product-detail-card,
+.home-product,
+.auth-card,
+.notification-card,
+.order-card,
+.account-card,
+.profile-card {
+  border-color: var(--theme-border);
+}
+
+.admin-topbar-title,
+.admin-card-title,
+.admin-stat-value,
+.product-detail-title,
+.product-name,
+.home-product-name,
+.auth-title,
+.checkout-page .page-title,
+.orders-page h1,
+.orders-page h2,
+.account-page h1,
+.account-page h2,
+.profile-page h1,
+.tracking-page h1 {
+  color: var(--theme-text);
+}
+
+.admin-btn-secondary,
+.admin-store-link,
+.button-secondary,
+.auth-link,
+.link-primary,
+.admin-table a,
+.website-public-page a {
+  color: var(--theme-link);
+}
+
+.button-secondary,
+.admin-btn-secondary,
+.admin-store-link {
+  background-color: var(--theme-surface);
+  border-color: var(--theme-border);
+}
+
+.button-secondary:hover,
+.admin-btn-secondary:hover,
+.admin-store-link:hover {
+  background-color: var(--theme-surface-raised);
+}
+
+.header .site-mobile-nav nav a {
+  color: var(--theme-text);
+}
+
+.theme-control-position {
+  display: flex;
+  align-items: center;
+}
+
+.theme-standalone {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 1100;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  box-shadow: var(--theme-shadow);
+}
+
+:root[data-theme='dark'] .admin-shell,
+:root[data-theme='dark'] .storefront-page,
+:root[data-theme='dark'] .website-public-page,
+:root[data-theme='dark'] .checkout-page,
+:root[data-theme='dark'] .auth-page,
+:root[data-theme='dark'] .orders-page,
+:root[data-theme='dark'] .tracking-page,
+:root[data-theme='dark'] .account-page,
+:root[data-theme='dark'] .profile-page,
+:root[data-theme='dark'] .notifications-page,
+:root[data-theme='dark'] .support-page {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .theme-dark.storefront-page,
+:root[data-theme='dark'] .theme-dark.website-public-page {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+:root[data-theme='light'] .theme-dark.storefront-page,
+:root[data-theme='light'] .theme-dark.website-public-page {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .theme-dark.website-public-page .website-info-page,
+:root[data-theme='dark'] .storefront-page .product-card,
+:root[data-theme='dark'] .storefront-page .product-detail-card,
+:root[data-theme='dark'] .checkout-page .cart-item-container,
+:root[data-theme='dark'] .auth-page .auth-card,
+:root[data-theme='dark'] .orders-page .order-container,
+:root[data-theme='dark'] .tracking-page .tracking-card,
+:root[data-theme='dark'] .admin-dashboard-card {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] textarea,
+:root[data-theme='dark'] select {
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] input::placeholder,
+:root[data-theme='dark'] textarea::placeholder {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .product-detail-category {
+  background-color: var(--theme-surface-raised);
+  color: var(--theme-text);
+}
+
+@media (max-width: 760px) {
+  .theme-toggle-label {
+    display: none;
+  }
+
+  .header .theme-toggle select {
+    max-width: 62px;
+    padding-inline: 3px;
+  }
+}
+
+:root[data-theme] :is(.product-container, .store-filter-bar, .product-detail-image-box, .checkout-page .cart-item-container, .checkout-page .payment-summary, .account-header-card, .address-card, .tracking-step-item, .admin-nav-item, .admin-sidebar, .admin-topbar, .admin-table-wrap, .notification-item, .support-ticket-card) {
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme] :is(.admin-nav-item, .account-header-card, .address-card, .delivery-config-row, .product-variant-selectors, .checkout-address-summary) {
+  background-color: var(--theme-surface);
+}
+
+:root[data-theme] :is(.admin-sidebar, .admin-sidebar-brand, .admin-sidebar-footer) {
+  background-color: #14251f;
+  color: #f1f5f9;
+}
+
+:root[data-theme] :is(.admin-nav-item, .admin-nav-item span, .admin-sidebar-brand span) {
+  color: inherit;
+}
+
+:root[data-theme] :is(.account-user-meta, .account-card p, .address-card p, .delivery-config-row span, .checkout-field-help, .checkout-address-summary, .cart-variant-details, .admin-help-text, .website-help, .website-field small, .website-enabled-control, .store-instock-toggle) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme] :is(.admin-table, .admin-table th, .admin-table td, .delivery-config-row, .account-card, .address-card, .checkout-page .cart-item-container, .checkout-page .payment-summary, .product-variant-attributes) {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme] :is(.account-addresses-page input, .account-addresses-page select, .account-addresses-page textarea, .admin-form-grid input, .admin-form-grid select, .admin-form-grid textarea, .delivery-config-grid input, .delivery-config-grid select, .product-variant-selectors select, .product-variant-management input, .checkout-schedule-fields input, .checkout-schedule-fields select) {
+  background-color: var(--theme-input);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme] .header .site-mobile-nav nav {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+:root[data-theme] .header .site-mobile-nav nav a {
+  color: var(--theme-text);
+}
+
+:root[data-theme] .site-footer {
+  background-color: #14251f;
+  color: #e2e8f0;
+}
+
+:root[data-theme='dark'] .home-page .product-container,
+:root[data-theme='dark'] .store-filter-bar,
+:root[data-theme='dark'] .store-category-pills,
+:root[data-theme='dark'] .website-info-page,
+:root[data-theme='dark'] .website-public-page,
+:root[data-theme='dark'] .auth-page,
+:root[data-theme='dark'] .support-page,
+:root[data-theme='dark'] .checkout-page,
+:root[data-theme='dark'] .tracking-step-item {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .store-cat-pill,
+:root[data-theme='dark'] .store-sort-select,
+:root[data-theme='dark'] .clear-search-button,
+:root[data-theme='dark'] .storefront-hero,
+:root[data-theme='dark'] .tracking-step-item.step-current,
+:root[data-theme='dark'] .tracking-step-item.step-done {
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='light'] .theme-dark.storefront-page,
+:root[data-theme='light'] .theme-dark.website-public-page,
+:root[data-theme='light'] .theme-dark.storefront-page :is(.product-container, .store-filter-bar, .store-cat-pill),
+:root[data-theme='light'] .theme-dark.website-public-page .website-info-page {
+  background-color: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .storefront-page.theme-light,
+:root[data-theme='dark'] .website-public-page.theme-light {
+  background-color: var(--theme-page);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .product-stock-note,
+:root[data-theme='dark'] .stock-pill,
+:root[data-theme='dark'] .status-pending,
+:root[data-theme='dark'] .status-confirmed,
+:root[data-theme='dark'] .status-processing,
+:root[data-theme='dark'] .status-shipped,
+:root[data-theme='dark'] .status-delivered,
+:root[data-theme='dark'] .status-cancelled {
+  filter: brightness(0.82);
+}
+
+.delivery-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.delivery-config-grid > .admin-card,
+.delivery-config-grid > section {
+  min-width: 0;
+}
+
+.admin-help-text,
+.checkout-field-help {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-field-full {
+  grid-column: 1 / -1;
+}
+
+.admin-form-grid label,
+.saved-address-form label {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-form-grid label input:not([type='checkbox']),
+.admin-form-grid label select,
+.saved-address-form input,
+.product-variant-management input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: 7px;
+}
+
+.admin-form-grid label input[type='checkbox'],
+.delivery-weekdays input[type='checkbox'] {
+  width: auto;
+  min-height: 0;
+  margin-right: 6px;
+}
+
+.delivery-weekdays {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.delivery-weekdays legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.delivery-weekdays label,
+.attribute-category-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.attribute-category-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.delivery-config-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.delivery-config-row,
+.address-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.delivery-config-row > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+}
+
+.delivery-config-row span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.saved-address-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.account-addresses-page .account-grid {
+  align-items: start;
+}
+
+.account-addresses-page .account-card h2,
+.admin-card h2 {
+  margin-top: 0;
+}
+
+.address-default-pill {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #065f46;
+  background: #d1fae5;
+  font-size: 11px;
+}
+
+.product-variant-selectors {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+}
+
+.product-variant-selectors select,
+.checkout-schedule-fields input,
+.checkout-schedule-fields select {
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 7px;
+}
+
+.product-variant-attributes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 8px 0 16px;
+  padding: 10px;
+  border-block: 1px solid var(--theme-border);
+}
+
+.product-variant-attributes > div {
+  display: grid;
+  gap: 3px;
+}
+
+.product-variant-attributes dt {
+  color: var(--theme-muted);
+  font-size: 12px;
+}
+
+.product-variant-attributes dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.product-notify-button {
+  margin-top: 10px;
+}
+
+.product-notify-feedback,
+.checkout-address-summary,
+.delivery-schedule-summary,
+.cart-variant-details {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.checkout-schedule-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.checkout-field-full .checkout-field-help {
+  grid-column: 1 / -1;
+}
+
+.variant-actions {
+  min-width: 190px;
+}
+
+.variant-actions .admin-btn {
+  margin: 2px;
+}
+
+.product-options-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+@media (max-width: 600px) {
+  .saved-address-form {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-field-full,
+  .delivery-weekdays {
+    grid-column: 1;
+  }
+
+  .checkout-field-full .checkout-field-help {
+    grid-column: auto;
+  }
+}

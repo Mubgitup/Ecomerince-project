@@ -35,9 +35,9 @@ export function CartProvider({ children }) {
     }
   }, [authLoading, user?.id, loadCart]);
 
-  async function addToCart(productId, quantity) {
+  async function addToCart(productId, quantity, variantId = null) {
     try {
-      await addCartItemApi(productId, quantity);
+      await addCartItemApi(productId, quantity, variantId);
       await loadCart();
       setError('');
       return { ok: true };
@@ -61,9 +61,9 @@ export function CartProvider({ children }) {
     }
   }
 
-  async function deleteCartItem(productId) {
+  async function deleteCartItem(productId, variantId = null) {
     try {
-      await deleteCartItemApi(productId);
+      await deleteCartItemApi(productId, variantId);
       await loadCart();
       setError('');
       return { ok: true };

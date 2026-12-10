@@ -1,4 +1,13 @@
-import { InventoryMovement } from '../models/index.js';
+import {
+  InventoryMovement,
+  Notification,
+  Product,
+  ProductVariant,
+  StockNotificationDelivery,
+  StockNotificationEvent,
+  StockNotificationSubscription
+} from '../models/index.js';
+import { Op } from 'sequelize';
 
 export function computeAvailabilityStatus(product) {
   if (!product.isActive) {
@@ -41,6 +50,7 @@ export async function adjustProductStock({
   const movement = await InventoryMovement.create(
     {
       productId: product.id,
+      variantId: null,
       movementType,
       quantityDelta: delta,
       previousStock,
@@ -53,5 +63,114 @@ export async function adjustProductStock({
     { transaction }
   );
 
+  if (previousStock <= 0 && newStock > 0) {
+    await publishBackInStock({ product, variant: null, movement, previousStock, newStock, transaction });
+  }
+
   return { product, movement };
+}
+
+export async function syncProductVariantStock(productId, transaction) {
+  const product = await Product.findByPk(productId, {
+    transaction,
+    ...(transaction ? { lock: transaction.LOCK.UPDATE } : {})
+  });
+  if (!product) return null;
+  const variants = await ProductVariant.findAll({ where: { productId, isActive: true }, attributes: ['stockQuantity', 'reservedQuantity'], transaction });
+  product.stockQuantity = variants.reduce((sum, variant) => sum + variant.stockQuantity, 0);
+  product.reservedQuantity = variants.reduce((sum, variant) => sum + (variant.reservedQuantity || 0), 0);
+  product.availabilityStatus = computeAvailabilityStatus(product);
+  await product.save({ transaction });
+  return product;
+}
+
+export async function publishBackInStock({ product, variant, movement, previousStock, newStock, transaction }) {
+  if (previousStock > 0 || newStock <= 0 || !movement) return null;
+  const event = await StockNotificationEvent.create({
+    productId: product.id,
+    variantId: variant?.id || null,
+    inventoryMovementId: movement.id,
+    previousStock,
+    newStock
+  }, { transaction });
+
+  const subscriptions = await StockNotificationSubscription.findAll({
+    where: {
+      productId: product.id,
+      status: 'active',
+      [Op.or]: variant
+        ? [{ variantId: variant.id }, { variantId: null, subscriptionKey: 'product' }]
+        : [{ variantId: null, subscriptionKey: 'product' }]
+    },
+    transaction,
+    ...(transaction ? { lock: transaction.LOCK.UPDATE } : {})
+  });
+
+  const variantLabel = variant?.sku ? ` (${variant.sku})` : '';
+  for (const subscription of subscriptions) {
+    await Notification.create({
+      userId: subscription.userId,
+      type: 'BACK_IN_STOCK',
+      title: 'Back in stock',
+      message: `${product.name}${variantLabel} is available again.`,
+      link: `/products/${product.id}`
+    }, { transaction });
+    await StockNotificationDelivery.create({
+      eventId: event.id,
+      subscriptionId: subscription.id,
+      channel: 'in_app',
+      status: 'sent',
+      attempts: 1,
+      sentAt: new Date()
+    }, { transaction });
+    await subscription.update({ status: 'notified', notifiedAt: new Date() }, { transaction });
+  }
+  return event;
+}
+
+export async function adjustVariantStock({
+  variant,
+  delta,
+  movementType,
+  referenceType = null,
+  referenceId = null,
+  reason = null,
+  performedBy = null,
+  transaction
+}) {
+  const previousStock = variant.stockQuantity;
+  const newStock = previousStock + delta;
+  if (newStock < 0) {
+    const error = new Error(`Insufficient stock for variation "${variant.sku}". Available: ${previousStock}.`);
+    error.statusCode = 400;
+    throw error;
+  }
+  variant.stockQuantity = newStock;
+  variant.availabilityStatus = !variant.isActive
+    ? 'Unavailable'
+    : newStock <= 0
+      ? 'Out of Stock'
+      : newStock <= variant.lowStockThreshold
+        ? 'Low Stock'
+        : 'In Stock';
+  await variant.save({ transaction });
+  const movement = await InventoryMovement.create({
+    productId: variant.productId,
+    variantId: variant.id,
+    movementType,
+    quantityDelta: delta,
+    previousStock,
+    newStock,
+    referenceType,
+    referenceId: referenceId ? String(referenceId) : null,
+    reason,
+    performedBy
+  }, { transaction });
+
+  if (previousStock <= 0 && newStock > 0) {
+    const product = await Product.findByPk(variant.productId, { transaction });
+    if (product) await publishBackInStock({ product, variant, movement, previousStock, newStock, transaction });
+  }
+  await syncProductVariantStock(variant.productId, transaction);
+  return { variant, movement };
 }

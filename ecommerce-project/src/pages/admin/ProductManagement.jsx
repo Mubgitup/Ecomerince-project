@@ -253,6 +253,9 @@ export function ProductManagement() {
                     <td>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                         {canWriteProducts && (
+                          <Link to={`/admin/products/${p.id}/variants`} className="admin-btn admin-btn-secondary">Variations</Link>
+                        )}
+                        {canWriteProducts && (
                           <Link
                             to={`/admin/products/${p.id}/edit`}
                             className="admin-btn admin-btn-secondary"

@@ -22,6 +22,10 @@ export const InventoryMovement = sequelize.define('InventoryMovement', {
     type: DataTypes.UUID,
     allowNull: false
   },
+  variantId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
   movementType: {
     type: DataTypes.STRING(40),
     allowNull: false

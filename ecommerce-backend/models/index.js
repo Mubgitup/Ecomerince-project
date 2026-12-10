@@ -31,6 +31,18 @@ import { BusinessSetting } from './BusinessSetting.js';
 import { WebsiteContentState } from './WebsiteContentState.js';
 import { WebsitePublication } from './WebsitePublication.js';
 import { Expense } from './Expense.js';
+import { ProductAttribute } from './ProductAttribute.js';
+import { CategoryProductAttribute } from './CategoryProductAttribute.js';
+import { ProductVariant } from './ProductVariant.js';
+import { CustomerAddress } from './CustomerAddress.js';
+import { DeliveryZone } from './DeliveryZone.js';
+import { DeliveryTimeSlot } from './DeliveryTimeSlot.js';
+import { DeliveryProductRule } from './DeliveryProductRule.js';
+import { DeliveryBlackoutDate } from './DeliveryBlackoutDate.js';
+import { DeliveryBooking } from './DeliveryBooking.js';
+import { StockNotificationSubscription } from './StockNotificationSubscription.js';
+import { StockNotificationEvent } from './StockNotificationEvent.js';
+import { StockNotificationDelivery } from './StockNotificationDelivery.js';
 
 // RBAC
 Role.belongsToMany(Permission, { through: RolePermission, foreignKey: 'roleId', otherKey: 'permissionId', as: 'permissions' });
@@ -139,6 +151,56 @@ WebsitePublication.belongsTo(User, { foreignKey: 'publishedBy', as: 'publisher' 
 Expense.belongsTo(User, { foreignKey: 'recordedBy', as: 'recorder' });
 Expense.belongsTo(User, { foreignKey: 'approvedBy', as: 'approver' });
 
+// Product attributes and purchasable variants
+Product.hasMany(ProductVariant, { foreignKey: 'productId', as: 'variants', onDelete: 'CASCADE' });
+ProductVariant.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+Category.belongsToMany(ProductAttribute, { through: CategoryProductAttribute, foreignKey: 'categoryId', otherKey: 'attributeId', as: 'productAttributes' });
+ProductAttribute.belongsToMany(Category, { through: CategoryProductAttribute, foreignKey: 'attributeId', otherKey: 'categoryId', as: 'categories' });
+Category.hasMany(CategoryProductAttribute, { foreignKey: 'categoryId', as: 'attributeAssignments', onDelete: 'CASCADE' });
+CategoryProductAttribute.belongsTo(Category, { foreignKey: 'categoryId', as: 'category' });
+ProductAttribute.hasMany(CategoryProductAttribute, { foreignKey: 'attributeId', as: 'categoryAssignments', onDelete: 'CASCADE' });
+CategoryProductAttribute.belongsTo(ProductAttribute, { foreignKey: 'attributeId', as: 'attribute' });
+ProductVariant.hasMany(CartItem, { foreignKey: 'variantId', as: 'cartItems' });
+CartItem.belongsTo(ProductVariant, { foreignKey: 'variantId', as: 'variant' });
+ProductVariant.hasMany(OrderItem, { foreignKey: 'variantId', as: 'orderItems' });
+OrderItem.belongsTo(ProductVariant, { foreignKey: 'variantId', as: 'variant' });
+ProductVariant.hasMany(InventoryMovement, { foreignKey: 'variantId', as: 'inventoryMovements' });
+InventoryMovement.belongsTo(ProductVariant, { foreignKey: 'variantId', as: 'variant' });
+
+// Customer delivery addresses and delivery scheduling
+User.hasMany(CustomerAddress, { foreignKey: 'userId', as: 'addresses', onDelete: 'CASCADE' });
+CustomerAddress.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+DeliveryZone.hasMany(CustomerAddress, { foreignKey: 'zoneId', as: 'addresses' });
+CustomerAddress.belongsTo(DeliveryZone, { foreignKey: 'zoneId', as: 'zone' });
+DeliveryZone.hasMany(DeliveryBooking, { foreignKey: 'zoneId', as: 'bookings' });
+DeliveryBooking.belongsTo(DeliveryZone, { foreignKey: 'zoneId', as: 'zone' });
+DeliveryTimeSlot.hasMany(DeliveryBooking, { foreignKey: 'timeSlotId', as: 'bookings' });
+DeliveryBooking.belongsTo(DeliveryTimeSlot, { foreignKey: 'timeSlotId', as: 'timeSlot' });
+Order.hasOne(DeliveryBooking, { foreignKey: 'orderId', as: 'scheduledDelivery', onDelete: 'CASCADE' });
+DeliveryBooking.belongsTo(Order, { foreignKey: 'orderId', as: 'order' });
+Product.hasMany(DeliveryProductRule, { foreignKey: 'productId', as: 'deliveryRules', onDelete: 'CASCADE' });
+DeliveryProductRule.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+Category.hasMany(DeliveryProductRule, { foreignKey: 'categoryId', as: 'deliveryRules', onDelete: 'CASCADE' });
+DeliveryProductRule.belongsTo(Category, { foreignKey: 'categoryId', as: 'category' });
+
+// Back-in-stock subscriptions and delivery history
+User.hasMany(StockNotificationSubscription, { foreignKey: 'userId', as: 'stockSubscriptions', onDelete: 'CASCADE' });
+StockNotificationSubscription.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+Product.hasMany(StockNotificationSubscription, { foreignKey: 'productId', as: 'stockSubscriptions', onDelete: 'CASCADE' });
+StockNotificationSubscription.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+ProductVariant.hasMany(StockNotificationSubscription, { foreignKey: 'variantId', as: 'stockSubscriptions', onDelete: 'CASCADE' });
+StockNotificationSubscription.belongsTo(ProductVariant, { foreignKey: 'variantId', as: 'variant' });
+Product.hasMany(StockNotificationEvent, { foreignKey: 'productId', as: 'stockEvents', onDelete: 'CASCADE' });
+StockNotificationEvent.belongsTo(Product, { foreignKey: 'productId', as: 'product' });
+ProductVariant.hasMany(StockNotificationEvent, { foreignKey: 'variantId', as: 'stockEvents', onDelete: 'CASCADE' });
+StockNotificationEvent.belongsTo(ProductVariant, { foreignKey: 'variantId', as: 'variant' });
+InventoryMovement.hasOne(StockNotificationEvent, { foreignKey: 'inventoryMovementId', as: 'stockNotificationEvent', onDelete: 'CASCADE' });
+StockNotificationEvent.belongsTo(InventoryMovement, { foreignKey: 'inventoryMovementId', as: 'inventoryMovement' });
+StockNotificationEvent.hasMany(StockNotificationDelivery, { foreignKey: 'eventId', as: 'deliveries', onDelete: 'CASCADE' });
+StockNotificationDelivery.belongsTo(StockNotificationEvent, { foreignKey: 'eventId', as: 'event' });
+StockNotificationSubscription.hasMany(StockNotificationDelivery, { foreignKey: 'subscriptionId', as: 'deliveryHistory', onDelete: 'CASCADE' });
+StockNotificationDelivery.belongsTo(StockNotificationSubscription, { foreignKey: 'subscriptionId', as: 'subscription' });
+
 export {
   sequelize,
   Role,
@@ -172,5 +234,17 @@ export {
   BusinessSetting,
   WebsiteContentState,
   WebsitePublication,
-  Expense
+  Expense,
+  ProductAttribute,
+  CategoryProductAttribute,
+  ProductVariant,
+  CustomerAddress,
+  DeliveryZone,
+  DeliveryTimeSlot,
+  DeliveryProductRule,
+  DeliveryBlackoutDate,
+  DeliveryBooking,
+  StockNotificationSubscription,
+  StockNotificationEvent,
+  StockNotificationDelivery
 };

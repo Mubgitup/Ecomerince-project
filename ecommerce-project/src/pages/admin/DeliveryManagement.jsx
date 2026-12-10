@@ -316,6 +316,8 @@ export function DeliveryManagement() {
                       <div style={{ fontWeight: 600 }}>{a.order?.deliveryName || 'Customer'}</div>
                       <div style={{ fontSize: '12px', color: '#475569' }}>{a.order?.deliveryAddress || 'No address'}</div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>{a.order?.deliveryPhone || ''}</div>
+                      {a.order?.deliveryDate && <div className="delivery-schedule-summary"><strong>{new Date(`${a.order.deliveryDate}T00:00:00`).toLocaleDateString()}</strong><span>{a.order.deliverySnapshot?.timeLabel || `${a.order.deliveryStartMinute}–${a.order.deliveryEndMinute} minutes`}{a.order.deliveryTimeZone ? ` · ${a.order.deliveryTimeZone}` : ''}</span></div>}
+                      {a.order?.deliverySnapshot?.feeBreakdown && <div className="delivery-schedule-summary">Fee snapshot: ${(a.order.deliverySnapshot.deliveryFeeCents / 100).toFixed(2)}</div>}
                     </td>
                     <td>
                       {canAssign && a.status !== 'Delivered' ? (

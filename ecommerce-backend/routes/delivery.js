@@ -15,8 +15,28 @@ import {
   listDeliveryDisputes,
   resolveDeliveryDispute
 } from '../controllers/deliveryController.js';
+import {
+  deleteDeliveryConfigurationRecord,
+  getCustomerDeliverySchedule,
+  getDeliveryConfiguration,
+  saveDeliveryBlackout,
+  saveDeliveryProductRule,
+  saveDeliveryTimeSlot,
+  saveDeliveryZone
+} from '../controllers/deliveryScheduleController.js';
 
 const router = express.Router();
+
+router.get('/schedule', requireAuth, getCustomerDeliverySchedule);
+router.get('/configuration', requirePermission('delivery.configure'), getDeliveryConfiguration);
+router.post('/configuration/zones', requirePermission('delivery.configure'), saveDeliveryZone);
+router.put('/configuration/zones/:id', requirePermission('delivery.configure'), saveDeliveryZone);
+router.post('/configuration/slots', requirePermission('delivery.configure'), saveDeliveryTimeSlot);
+router.put('/configuration/slots/:id', requirePermission('delivery.configure'), saveDeliveryTimeSlot);
+router.post('/configuration/rules', requirePermission('delivery.configure'), saveDeliveryProductRule);
+router.put('/configuration/rules/:id', requirePermission('delivery.configure'), saveDeliveryProductRule);
+router.post('/configuration/blackouts', requirePermission('delivery.configure'), saveDeliveryBlackout);
+router.delete('/configuration/:type/:id', requirePermission('delivery.configure'), deleteDeliveryConfigurationRecord);
 
 function handleEvidenceUpload(req, res, next) {
   const contentType = req.headers['content-type'] || '';

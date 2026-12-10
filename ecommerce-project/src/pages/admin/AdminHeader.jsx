@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { BellIcon, MenuIcon } from '../../component/Icons.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getNotifications } from '../../api.js';
+import { ThemeToggle } from '../../component/ThemeToggle.jsx';
 
 export function AdminHeader({ title, onMenuClick }) {
   const { user, roleLabel } = useAuth();
@@ -35,6 +36,7 @@ export function AdminHeader({ title, onMenuClick }) {
       </div>
 
       <div className="admin-topbar-right">
+        <ThemeToggle compact />
         <Link to="/notifications" className="admin-store-link" title="Notifications">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <BellIcon size={16} />

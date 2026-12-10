@@ -8,14 +8,22 @@ import {
   DeliveryAssignment,
   DeliveryDispute,
   Product,
+  ProductVariant,
   DeliveryOption,
   CartItem,
-  User
+  User,
+  DeliveryZone,
+  DeliveryTimeSlot,
+  DeliveryBooking,
+  Category,
+  ProductAttribute
 } from '../models/index.js';
 import { ORDER_STATUSES, PAYMENT_METHODS } from '../models/Order.js';
 import { getOrCreateCart } from '../utils/cartHelper.js';
 import { parseNonNegativeInt, parsePositiveInt, sanitizeText } from '../utils/validation.js';
-import { adjustProductStock } from '../services/inventoryService.js';
+import { adjustProductStock, adjustVariantStock, syncProductVariantStock } from '../services/inventoryService.js';
+import { dateTimeInZoneToEpoch } from '../services/deliveryScheduleService.js';
+import { validateAndReserveDelivery } from './deliveryScheduleController.js';
 import { recordActivity } from '../services/auditService.js';
 import { notifyRole, notifyUser } from '../services/notificationService.js';
 
@@ -40,14 +48,20 @@ function formatOrderResponse(order, expandProducts) {
   if (expandProducts && items.length > 0) {
     plain.products = items.map((item) => ({
       productId: item.productId,
+      variantId: item.variantId || null,
+      sku: item.skuAtPurchase || null,
+      attributes: item.attributesAtPurchase || {},
       quantity: item.quantity,
       priceAtPurchaseCents: item.priceAtPurchaseCents,
+      lineTotalCents: item.lineTotalCents ?? item.priceAtPurchaseCents * item.quantity,
       estimatedDeliveryTimeMs: item.estimatedDeliveryTimeMs,
-      product: item.product || {
+      product: {
         id: item.productId,
         name: item.productName,
         image: item.productImage,
-        priceCents: item.priceAtPurchaseCents
+        priceCents: item.priceAtPurchaseCents,
+        sku: item.skuAtPurchase || null,
+        attributes: item.attributesAtPurchase || {}
       }
     }));
   }
@@ -110,12 +124,12 @@ export async function getCustomerOrder(req, res, next) {
 
 export async function createCustomerOrder(req, res, next) {
   try {
-    const deliveryName = sanitizeText(req.body?.deliveryName || req.user.fullName, 120);
-    const deliveryAddress = sanitizeText(
+    let deliveryName = sanitizeText(req.body?.deliveryName || req.user.fullName, 120);
+    let deliveryAddress = sanitizeText(
       req.body?.deliveryAddress || req.user.shippingAddress || '',
       500
     );
-    const deliveryPhone = sanitizeText(req.body?.deliveryPhone || req.user.phone || '', 30);
+    let deliveryPhone = sanitizeText(req.body?.deliveryPhone || req.user.phone || '', 30);
     const deliveryNotes = sanitizeText(req.body?.deliveryNotes || '', 500);
     const paymentMethod = PAYMENT_METHODS.includes(req.body?.paymentMethod)
       ? req.body.paymentMethod
@@ -125,10 +139,6 @@ export async function createCustomerOrder(req, res, next) {
     if (!deliveryName || deliveryName.length < 2) {
       return res.status(400).json({ error: 'Delivery recipient name is required.' });
     }
-    if (req.body?.deliveryAddress !== undefined && deliveryAddress.length < 5) {
-      return res.status(400).json({ error: 'Please provide a valid delivery address (at least 5 characters).' });
-    }
-
     const createdOrder = await sequelize.transaction(async (transaction) => {
       const cart = await getOrCreateCart(req, { createIfMissing: false });
       if (!cart) {
@@ -153,6 +163,8 @@ export async function createCustomerOrder(req, res, next) {
       const now = Date.now();
       const orderItemsPayload = [];
       const orderProductsJson = [];
+      const deliveryConfigured = (await DeliveryZone.count({ where: { isActive: true }, transaction })) > 0
+        && (await DeliveryTimeSlot.count({ where: { isActive: true }, transaction })) > 0;
 
       for (const item of cartItems) {
         const product = await Product.findByPk(item.productId, {
@@ -160,70 +172,166 @@ export async function createCustomerOrder(req, res, next) {
           lock: transaction.LOCK.UPDATE
         });
 
-        if (!product || !product.isActive || product.availabilityStatus === 'Discontinued' || product.availabilityStatus === 'Coming Soon') {
+        if (!product || !product.isActive || ['Inactive', 'Discontinued', 'Coming Soon'].includes(product.availabilityStatus)) {
           const err = new Error(`"${product?.name || 'Product'}" is not available for purchase right now.`);
           err.statusCode = 400;
           throw err;
         }
 
-        if (product.stockQuantity < item.quantity && !product.allowBackorder) {
-          const err = new Error(
-            `Insufficient stock for "${product.name}". Available: ${product.stockQuantity}.`
-          );
+        const activeVariantCount = await ProductVariant.count({ where: { productId: product.id, isActive: true }, transaction });
+        let variant = null;
+        if (item.variantId) {
+          variant = await ProductVariant.findOne({
+            where: { id: item.variantId, productId: product.id, isActive: true },
+            transaction,
+            lock: transaction.LOCK.UPDATE
+          });
+          if (!variant) {
+            const err = new Error(`A selected variation for "${product.name}" is no longer available.`);
+            err.statusCode = 400;
+            throw err;
+          }
+        } else if (activeVariantCount > 0) {
+          const err = new Error(`Choose a variation for "${product.name}" again before checkout.`);
+          err.statusCode = 409;
+          throw err;
+        }
+
+        const inventory = variant || product;
+        const availableStock = inventory.stockQuantity;
+        const canBackorder = !variant && product.allowBackorder;
+        if (availableStock < item.quantity && !canBackorder) {
+          const err = new Error(`Insufficient stock for "${product.name}"${variant ? ` (${variant.sku})` : ''}. Available: ${availableStock}.`);
           err.statusCode = 400;
           throw err;
         }
 
-        const deliveryOption = await DeliveryOption.findByPk(item.deliveryOptionId, { transaction });
-        if (!deliveryOption) {
+        const deliveryOption = deliveryConfigured ? null : await DeliveryOption.findByPk(item.deliveryOptionId, { transaction });
+        if (!deliveryConfigured && !deliveryOption) {
           const err = new Error(`Invalid delivery option: ${item.deliveryOptionId}`);
           err.statusCode = 400;
           throw err;
         }
 
-        const unitPriceCents =
-          product.discountPriceCents !== null &&
-          product.discountPriceCents !== undefined &&
-          product.discountPriceCents < product.priceCents
-            ? product.discountPriceCents
-            : product.priceCents;
+        const unitPriceCents = inventory.discountPriceCents !== null
+          && inventory.discountPriceCents !== undefined
+          && inventory.discountPriceCents < inventory.priceCents
+          ? inventory.discountPriceCents
+          : inventory.priceCents;
 
         subtotalCents += unitPriceCents * item.quantity;
-        shippingCents += deliveryOption.priceCents;
+        if (deliveryOption) shippingCents += deliveryOption.priceCents;
 
-        const estimatedDeliveryTimeMs = now + deliveryOption.deliveryDays * 24 * 60 * 60 * 1000;
-
-        if (product.stockQuantity >= item.quantity) {
-          await adjustProductStock({
-            product,
-            delta: -item.quantity,
-            movementType: 'Sale',
-            referenceType: 'Order',
-            referenceId: null,
-            reason: 'Customer order placed',
-            performedBy: req.user.id,
-            transaction
-          });
-          product.reservedQuantity = (product.reservedQuantity || 0) + item.quantity;
-          await product.save({ transaction });
+        if (availableStock >= item.quantity) {
+          if (variant) {
+            await adjustVariantStock({
+              variant,
+              delta: -item.quantity,
+              movementType: 'Sale',
+              referenceType: 'Order',
+              reason: 'Customer order placed',
+              performedBy: req.user.id,
+              transaction
+            });
+            variant.reservedQuantity = (variant.reservedQuantity || 0) + item.quantity;
+            await variant.save({ transaction });
+            await syncProductVariantStock(product.id, transaction);
+          } else {
+            await adjustProductStock({
+              product,
+              delta: -item.quantity,
+              movementType: 'Sale',
+              referenceType: 'Order',
+              reason: 'Customer order placed',
+              performedBy: req.user.id,
+              transaction
+            });
+            product.reservedQuantity = (product.reservedQuantity || 0) + item.quantity;
+            await product.save({ transaction });
+          }
         }
+
+        const category = variant && product.categoryId
+          ? await Category.findByPk(product.categoryId, {
+              transaction,
+              include: [{ model: ProductAttribute, as: 'productAttributes', attributes: ['id', 'name', 'unit'] }]
+            })
+          : null;
+        const attributesSnapshot = variant
+          ? Object.fromEntries((category?.productAttributes || [])
+              .filter((attribute) => Object.hasOwn(variant.attributeValues || {}, attribute.id))
+              .map((attribute) => [attribute.id, {
+                name: attribute.name,
+                unit: attribute.unit,
+                value: variant.attributeValues[attribute.id]
+              }]))
+          : {};
 
         orderItemsPayload.push({
           productId: product.id,
+          variantId: variant?.id || null,
+          skuAtPurchase: variant?.sku || null,
+          attributesAtPurchase: attributesSnapshot,
+          lineTotalCents: unitPriceCents * item.quantity,
           productName: product.name,
-          productImage: product.image,
+          productImage: variant?.image || product.image,
           quantity: item.quantity,
           priceAtPurchaseCents: unitPriceCents,
-          deliveryOptionId: deliveryOption.id,
-          estimatedDeliveryTimeMs
+          deliveryOptionId: deliveryOption?.id || null,
+          estimatedDeliveryTimeMs: deliveryOption ? now + deliveryOption.deliveryDays * 24 * 60 * 60 * 1000 : 0
         });
 
         orderProductsJson.push({
           productId: product.id,
+          variantId: variant?.id || null,
+          sku: variant?.sku || null,
+          attributes: attributesSnapshot,
           quantity: item.quantity,
           priceAtPurchaseCents: unitPriceCents,
-          estimatedDeliveryTimeMs
+          lineTotalCents: unitPriceCents * item.quantity,
+          estimatedDeliveryTimeMs: deliveryOption ? now + deliveryOption.deliveryDays * 24 * 60 * 60 * 1000 : 0
         });
+      }
+
+      const scheduledDelivery = await validateAndReserveDelivery({
+        addressId: req.body?.addressId,
+        deliveryDate: req.body?.deliveryDate,
+        timeSlotId: req.body?.timeSlotId,
+        userId: req.user.id,
+        cartId: cart.id,
+        subtotalCents,
+        transaction
+      });
+      if (scheduledDelivery.configured) {
+        shippingCents = scheduledDelivery.feeCents;
+        deliveryName = scheduledDelivery.addressSnapshot.recipientName;
+        deliveryPhone = scheduledDelivery.addressSnapshot.phone;
+        deliveryAddress = [
+          scheduledDelivery.addressSnapshot.street,
+          scheduledDelivery.addressSnapshot.houseNumber,
+          scheduledDelivery.addressSnapshot.building,
+          scheduledDelivery.addressSnapshot.area,
+          scheduledDelivery.addressSnapshot.city,
+          scheduledDelivery.addressSnapshot.region,
+          scheduledDelivery.addressSnapshot.country
+        ].filter(Boolean).join(', ');
+      } else if (deliveryAddress.length < 5) {
+        const err = new Error('Please provide a valid delivery address (at least 5 characters).');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const estimatedDeliveryTimeMs = scheduledDelivery.configured
+        ? dateTimeInZoneToEpoch(scheduledDelivery.date, scheduledDelivery.slot.startMinute, scheduledDelivery.zone.timeZone || 'UTC')
+        : null;
+      if (scheduledDelivery.configured) {
+        for (const payload of orderItemsPayload) {
+          payload.estimatedDeliveryTimeMs = estimatedDeliveryTimeMs;
+          payload.deliveryDate = scheduledDelivery.date;
+          payload.deliveryStartMinute = scheduledDelivery.slot.startMinute;
+          payload.deliveryEndMinute = scheduledDelivery.slot.endMinute;
+        }
+        for (const payload of orderProductsJson) payload.estimatedDeliveryTimeMs = estimatedDeliveryTimeMs;
       }
 
       const beforeTaxCents = subtotalCents + shippingCents;
@@ -246,6 +354,17 @@ export async function createCustomerOrder(req, res, next) {
           deliveryAddress: deliveryAddress || null,
           deliveryPhone: deliveryPhone || null,
           deliveryNotes: deliveryNotes || null,
+          addressIdAtPurchase: scheduledDelivery.configured ? scheduledDelivery.address.id : null,
+          deliveryAddressSnapshot: scheduledDelivery.configured
+            ? scheduledDelivery.addressSnapshot
+            : { addressText: deliveryAddress || null, recipientName: deliveryName, phone: deliveryPhone || null },
+          deliveryDate: scheduledDelivery.configured ? scheduledDelivery.date : null,
+          deliveryStartMinute: scheduledDelivery.configured ? scheduledDelivery.slot.startMinute : null,
+          deliveryEndMinute: scheduledDelivery.configured ? scheduledDelivery.slot.endMinute : null,
+          deliveryTimeZone: scheduledDelivery.configured ? scheduledDelivery.zone.timeZone || 'UTC' : null,
+          deliveryZoneId: scheduledDelivery.configured ? scheduledDelivery.zone.id : null,
+          deliveryTimeSlotId: scheduledDelivery.configured ? scheduledDelivery.slot.id : null,
+          deliverySnapshot: scheduledDelivery.configured ? scheduledDelivery.snapshot : {},
           products: orderProductsJson
         },
         { transaction }
@@ -259,6 +378,18 @@ export async function createCustomerOrder(req, res, next) {
           },
           { transaction }
         );
+      }
+
+      if (scheduledDelivery.configured) {
+        await DeliveryBooking.create({
+          orderId: order.id,
+          timeSlotId: scheduledDelivery.slot.id,
+          zoneId: scheduledDelivery.zone.id,
+          deliveryDate: scheduledDelivery.date,
+          capacityUnits: 1,
+          status: 'confirmed',
+          feeCents: scheduledDelivery.feeCents
+        }, { transaction });
       }
 
       await OrderStatusHistory.create(
@@ -375,7 +506,27 @@ export async function cancelCustomerOrder(req, res, next) {
 
     await sequelize.transaction(async (transaction) => {
       for (const item of order.items || []) {
-        if (item.productId) {
+        if (item.variantId) {
+          const variant = await ProductVariant.findByPk(item.variantId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE
+          });
+          if (variant) {
+            await adjustVariantStock({
+              variant,
+              delta: item.quantity,
+              movementType: 'CancellationRestore',
+              referenceType: 'Order',
+              referenceId: order.id,
+              reason,
+              performedBy: req.user.id,
+              transaction
+            });
+            variant.reservedQuantity = Math.max(0, (variant.reservedQuantity || 0) - item.quantity);
+            await variant.save({ transaction });
+            await syncProductVariantStock(variant.productId, transaction);
+          }
+        } else if (item.productId) {
           const prod = await Product.findByPk(item.productId, {
             transaction,
             lock: transaction.LOCK.UPDATE
@@ -416,6 +567,10 @@ export async function cancelCustomerOrder(req, res, next) {
       await DeliveryAssignment.update(
         { status: 'Returned', notes: 'Order cancelled by customer' },
         { where: { orderId: order.id }, transaction }
+      );
+      await DeliveryBooking.update(
+        { status: 'cancelled' },
+        { where: { orderId: order.id, status: 'confirmed' }, transaction }
       );
     });
 
@@ -636,7 +791,27 @@ export async function updateManageOrderStatus(req, res, next) {
     await sequelize.transaction(async (transaction) => {
       if (orderStatus === 'Cancelled' && previousStatus !== 'Cancelled') {
         for (const item of order.items || []) {
-          if (item.productId) {
+          if (item.variantId) {
+            const variant = await ProductVariant.findByPk(item.variantId, {
+              transaction,
+              lock: transaction.LOCK.UPDATE
+            });
+            if (variant) {
+              await adjustVariantStock({
+                variant,
+                delta: item.quantity,
+                movementType: 'CancellationRestore',
+                referenceType: 'Order',
+                referenceId: order.id,
+                reason: cleanReason || 'Order cancelled by staff',
+                performedBy: req.user.id,
+                transaction
+              });
+              variant.reservedQuantity = Math.max(0, (variant.reservedQuantity || 0) - item.quantity);
+              await variant.save({ transaction });
+              await syncProductVariantStock(variant.productId, transaction);
+            }
+          } else if (item.productId) {
             const prod = await Product.findByPk(item.productId, {
               transaction,
               lock: transaction.LOCK.UPDATE
@@ -659,6 +834,10 @@ export async function updateManageOrderStatus(req, res, next) {
         }
         order.cancellationReason = cleanReason || 'Cancelled by staff';
         order.cancelledAt = new Date();
+        await DeliveryBooking.update(
+          { status: 'cancelled' },
+          { where: { orderId: order.id, status: 'confirmed' }, transaction }
+        );
       }
 
       order.orderStatus = orderStatus;

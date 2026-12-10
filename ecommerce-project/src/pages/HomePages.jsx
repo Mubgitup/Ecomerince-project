@@ -267,6 +267,7 @@ export function HomePages() {
         <div className="products-grid">
           {products.map((product) => {
             const stock = product.stockQuantity ?? 100;
+            const hasVariants = Boolean(product.variants?.length);
             const threshold = product.lowStockThreshold ?? 10;
             const avail = product.availabilityStatus || 'In Stock';
             const isBlockedStatus = avail === 'Coming Soon' || avail === 'Discontinued';
@@ -309,7 +310,9 @@ export function HomePages() {
                 </div>
 
                 <div className="product-price">
-                  {hasDiscount ? (
+                  {product.priceRangeCents ? (
+                    <>{product.priceRangeCents.min !== product.priceRangeCents.max ? 'From ' : ''}{formatPrice(product.priceRangeCents.min)}</>
+                  ) : hasDiscount ? (
                     <>
                       <span className="product-discount-price">{formatPrice(product.discountPriceCents)}</span>
                       <span className="product-original-price">{formatPrice(product.priceCents)}</span>
@@ -327,7 +330,7 @@ export function HomePages() {
                   <div className="product-stock-note product-stock-low">Only {stock} left</div>
                 ) : null}
 
-                <div className="product-quantity-container">
+                {!hasVariants && <div className="product-quantity-container">
                   <select
                     value={selectedQuantities[product.id] || 1}
                     onChange={(event) => handleQuantityChange(product.id, event)}
@@ -340,7 +343,7 @@ export function HomePages() {
                       </option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
                 <div className="product-spacer"></div>
 
@@ -349,20 +352,26 @@ export function HomePages() {
                   Added
                 </div>
 
-                <button
-                  className="add-to-cart-button button-primary"
-                  type="button"
-                  disabled={cannotBuy || addingIds.has(product.id)}
-                  onClick={() => handleAddToCart(product.id)}
-                >
-                  {isBlockedStatus
-                    ? avail
-                    : isOutOfStock
-                      ? 'Out of Stock'
-                      : addingIds.has(product.id)
-                        ? 'Adding...'
-                        : 'Add to Cart'}
-                </button>
+                {hasVariants ? (
+                  <Link className="add-to-cart-button button-primary product-options-link" to={`/products/${product.id}`}>
+                    {isOutOfStock ? 'View options · Out of stock' : 'Choose options'}
+                  </Link>
+                ) : (
+                  <button
+                    className="add-to-cart-button button-primary"
+                    type="button"
+                    disabled={cannotBuy || addingIds.has(product.id)}
+                    onClick={() => handleAddToCart(product.id)}
+                  >
+                    {isBlockedStatus
+                      ? avail
+                      : isOutOfStock
+                        ? 'Out of Stock'
+                        : addingIds.has(product.id)
+                          ? 'Adding...'
+                          : 'Add to Cart'}
+                  </button>
+                )}
               </div>
             );
           })}

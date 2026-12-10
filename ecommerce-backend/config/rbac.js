@@ -113,6 +113,7 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'prices.override', name: 'Override Prices Directly', category: 'Store' },
   { code: 'inventory.read', name: 'View Inventory & Movements', category: 'Inventory' },
   { code: 'inventory.adjust', name: 'Adjust Stock & Record Incoming', category: 'Inventory' },
+  { code: 'inventory.notifications.manage', name: 'Manage Back-in-Stock Notifications', category: 'Inventory' },
   { code: 'orders.read', name: 'View All Orders', category: 'Orders' },
   { code: 'orders.manage', name: 'Confirm, Pack & Update Orders', category: 'Orders' },
   { code: 'payments.read', name: 'View Payments & Financial Summary', category: 'Finance' },
@@ -121,6 +122,7 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'delivery.assign', name: 'Assign & Monitor All Deliveries', category: 'Delivery' },
   { code: 'delivery.execute', name: 'Execute Assigned Deliveries & OTP', category: 'Delivery' },
   { code: 'delivery.exception', name: 'Authorize Delivery Exceptions & Disputes', category: 'Delivery' },
+  { code: 'delivery.configure', name: 'Configure Delivery Rules & Schedules', category: 'Delivery' },
   { code: 'support.read', name: 'View Support Tickets', category: 'Support' },
   { code: 'support.reply', name: 'Reply & Manage Assigned Tickets', category: 'Support' },
   { code: 'support.manage', name: 'Assign & Escalate Support Tickets', category: 'Support' },
@@ -154,6 +156,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'prices.propose',
     'inventory.read',
     'inventory.adjust',
+    'inventory.notifications.manage',
     'reports.view'
   ],
   order_delivery_manager: [
@@ -165,6 +168,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'delivery.assign',
     'delivery.execute',
     'delivery.exception',
+    'delivery.configure',
     'support.read',
     'customers.read',
     'reports.view'
@@ -220,7 +224,8 @@ export const DEFAULT_ROLE_PERMISSIONS = {
   inventory_staff: [
     'products.read',
     'inventory.read',
-    'inventory.adjust'
+    'inventory.adjust',
+    'inventory.notifications.manage'
   ],
   order_staff: [
     'orders.read',

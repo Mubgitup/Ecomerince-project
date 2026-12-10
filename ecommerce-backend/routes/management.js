@@ -29,7 +29,7 @@ router.post('/employees', requirePermission('employees.manage'), createEmployee)
 router.put('/employees/:id', requirePermission('employees.manage'), updateEmployee);
 router.post('/employees/:id/reset-password', requirePermission('employees.manage'), resetEmployeePassword);
 
-router.get('/roles', requirePermission('rbac.manage', 'employees.read'), listRolesAndPermissions);
+router.get('/roles', requireSuperAdmin, listRolesAndPermissions);
 router.put('/roles/:roleId/permissions', requireSuperAdmin, updateRolePermissions);
 
 router.get('/approvals', requirePermission('approvals.review'), listApprovals);
@@ -38,7 +38,7 @@ router.post('/approvals/:id/review', requirePermission('approvals.review'), revi
 router.get('/reports', requirePermission('reports.view'), getBusinessReports);
 router.get('/activity-logs', requirePermission('logs.view'), listActivityLogs);
 
-router.get('/settings', requirePermission('settings.manage', 'dashboard.manager'), listBusinessSettings);
+router.get('/settings', requireSuperAdmin, listBusinessSettings);
 router.put('/settings/:key', requireSuperAdmin, updateBusinessSetting);
 
 export default router;

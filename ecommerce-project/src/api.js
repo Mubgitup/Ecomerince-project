@@ -151,8 +151,8 @@ export async function getCartItems(expand = '') {
   return response.data;
 }
 
-export async function addCartItem(productId, quantity) {
-  const response = await api.post('/cart-items', { productId, quantity });
+export async function addCartItem(productId, quantity, variantId = null) {
+  const response = await api.post('/cart-items', { productId, quantity, variantId });
   return response.data;
 }
 
@@ -161,8 +161,8 @@ export async function updateCartItem(productId, updates) {
   return response.data;
 }
 
-export async function deleteCartItem(productId) {
-  await api.delete(`/cart-items/${productId}`);
+export async function deleteCartItem(productId, variantId = null) {
+  await api.delete(`/cart-items/${productId}`, { params: variantId ? { variantId } : {} });
 }
 
 export async function getDeliveryOptions(expand = '') {
@@ -171,9 +171,62 @@ export async function getDeliveryOptions(expand = '') {
   return response.data;
 }
 
+export async function getCustomerDeliverySchedule(addressId, date) {
+  const response = await api.get('/delivery/schedule', { params: { addressId, date } });
+  return response.data;
+}
+
+export async function getDeliveryConfiguration() {
+  const response = await api.get('/delivery/configuration');
+  return response.data;
+}
+
+export async function saveDeliveryConfiguration(type, id, payload) {
+  const url = `/delivery/configuration/${type}${id ? `/${id}` : ''}`;
+  const response = id ? await api.put(url, payload) : await api.post(url, payload);
+  return response.data;
+}
+
+export async function removeDeliveryConfiguration(type, id) {
+  await api.delete(`/delivery/configuration/${type}/${id}`);
+}
+
 export async function getPaymentSummary() {
   const response = await api.get('/payment-summary');
   return response.data;
+}
+
+export async function getCustomerAddresses() {
+  const response = await api.get('/users/addresses');
+  return response.data;
+}
+
+export async function createCustomerAddress(payload) {
+  const response = await api.post('/users/addresses', payload);
+  return response.data;
+}
+
+export async function updateCustomerAddress(id, payload) {
+  const response = await api.put(`/users/addresses/${id}`, payload);
+  return response.data;
+}
+
+export async function setDefaultCustomerAddress(id) {
+  const response = await api.put(`/users/addresses/${id}/default`);
+  return response.data;
+}
+
+export async function deleteCustomerAddress(id) {
+  await api.delete(`/users/addresses/${id}`);
+}
+
+export async function createStockNotificationSubscription(productId, variantId = null) {
+  const response = await api.post('/stock-notifications', { productId, variantId });
+  return response.data;
+}
+
+export async function cancelStockNotificationSubscription(id) {
+  await api.delete(`/stock-notifications/${id}`);
 }
 
 /* Customer Orders & Delivery Confirmation */
@@ -334,6 +387,56 @@ export async function updateAdminInventory(id, payload) {
 
 export async function notifyStockShortage(id, note = '') {
   const response = await api.post(`/store/inventory/${id}/notify-shortage`, { note });
+  return response.data;
+}
+
+export async function getProductAttributes(params = {}) {
+  const response = await api.get('/store/attributes', { params });
+  return response.data;
+}
+
+export async function saveProductAttribute(id, payload) {
+  const response = id ? await api.put(`/store/attributes/${id}`, payload) : await api.post('/store/attributes', payload);
+  return response.data;
+}
+
+export async function getCategoryProductAttributes(categoryId) {
+  const response = await api.get(`/store/categories/${categoryId}/attributes`);
+  return response.data;
+}
+
+export async function getProductVariants(productId) {
+  const response = await api.get(`/store/products/${productId}/variants`);
+  return response.data;
+}
+
+export async function createProductVariant(productId, payload) {
+  const response = await api.post(`/store/products/${productId}/variants`, payload);
+  return response.data;
+}
+
+export async function updateProductVariant(variantId, payload) {
+  const response = await api.put(`/store/variants/${variantId}`, payload);
+  return response.data;
+}
+
+export async function updateVariantInventory(variantId, payload) {
+  const response = await api.put(`/store/variants/${variantId}/inventory`, payload);
+  return response.data;
+}
+
+export async function getStockNotificationManagement(params = {}) {
+  const response = await api.get('/store/stock-notifications', { params });
+  return response.data;
+}
+
+export async function getBackInStockHistory() {
+  const response = await api.get('/store/stock-notifications/history');
+  return response.data;
+}
+
+export async function cancelManagedStockSubscription(id) {
+  const response = await api.delete(`/store/stock-notifications/${id}`);
   return response.data;
 }
 

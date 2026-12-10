@@ -4,7 +4,15 @@ import './checkout-header.css';
 import './checkout.css';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { getDeliveryOptions, getPaymentSummary, createOrder, getErrorMessage } from '../api.js';
+import {
+  createOrder,
+  getCustomerAddresses,
+  getCustomerDeliverySchedule,
+  getDeliveryOptions,
+  getErrorMessage,
+  getPaymentSummary
+} from '../api.js';
+import { ThemeToggle } from '../component/ThemeToggle.jsx';
 
 function formatPrice(priceCents) {
   return `$${(priceCents / 100).toFixed(2)}`;
@@ -18,10 +26,27 @@ function formatDeliveryDate(timeMs) {
   });
 }
 
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatAddress(address) {
+  return [address.street, address.houseNumber, address.building, address.area, address.city, address.region, address.country]
+    .filter(Boolean).join(', ');
+}
+
 export function Checkout() {
   const { cartItems, totalQuantity, loading: cartLoading, error: cartError, updateCartItem, deleteCartItem, loadCart } = useCart();
   const { user, isAuthenticated } = useAuth();
   const [deliveryOptions, setDeliveryOptions] = useState([]);
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState(localDateString());
+  const [deliverySchedule, setDeliverySchedule] = useState(null);
+  const [selectedTimeSlotId, setSelectedTimeSlotId] = useState('');
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,6 +68,30 @@ export function Checkout() {
       setDeliveryAddress((prev) => prev || user.shippingAddress || '');
     }
   }, [user]);
+
+  useEffect(() => {
+    let ignore = false;
+    if (!isAuthenticated) {
+      setAddresses([]);
+      setSelectedAddressId('');
+      return undefined;
+    }
+    getCustomerAddresses().then((data) => {
+      if (ignore) return;
+      const list = Array.isArray(data) ? data : [];
+      setAddresses(list);
+      const preferred = list.find((address) => address.isDefault) || list[0];
+      if (preferred) {
+        setSelectedAddressId((current) => current || preferred.id);
+        setDeliveryName(preferred.recipientName || '');
+        setDeliveryPhone(preferred.phone || '');
+        setDeliveryAddress(formatAddress(preferred));
+      }
+    }).catch((err) => {
+      if (!ignore) setError(getErrorMessage(err, 'Unable to load saved delivery addresses.'));
+    });
+    return () => { ignore = true; };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     let ignore = false;
@@ -78,6 +127,26 @@ export function Checkout() {
   }, []);
 
   useEffect(() => {
+    let ignore = false;
+    if (!isAuthenticated || !deliveryDate) {
+      setDeliverySchedule(null);
+      setSelectedTimeSlotId('');
+      return undefined;
+    }
+    getCustomerDeliverySchedule(selectedAddressId || undefined, deliveryDate).then((schedule) => {
+      if (ignore) return;
+      setDeliverySchedule(schedule);
+      const available = schedule.slots?.filter((slot) => slot.available) || [];
+      setSelectedTimeSlotId((current) => available.some((slot) => slot.id === current) ? current : (available[0]?.id || ''));
+    }).catch((err) => {
+      if (ignore) return;
+      setDeliverySchedule({ supported: true, covered: false, slots: [], error: getErrorMessage(err, 'Unable to calculate delivery times for this address.') });
+      setSelectedTimeSlotId('');
+    });
+    return () => { ignore = true; };
+  }, [isAuthenticated, selectedAddressId, deliveryDate, cartItems]);
+
+  useEffect(() => {
     async function refreshSummary() {
       try {
         const summary = await getPaymentSummary();
@@ -89,25 +158,25 @@ export function Checkout() {
     refreshSummary();
   }, [cartItems]);
 
-  async function handleQuantityChange(productId, quantity) {
+  async function handleQuantityChange(cartItem, quantity) {
     setError('');
-    const result = await updateCartItem(productId, { quantity: Number(quantity) });
+    const result = await updateCartItem(cartItem.productId, { quantity: Number(quantity), variantId: cartItem.variantId || null });
     if (!result?.ok && result?.error) {
       setError(result.error);
     }
   }
 
-  async function handleDeliveryOptionChange(productId, deliveryOptionId) {
+  async function handleDeliveryOptionChange(cartItem, deliveryOptionId) {
     setError('');
-    const result = await updateCartItem(productId, { deliveryOptionId });
+    const result = await updateCartItem(cartItem.productId, { deliveryOptionId, variantId: cartItem.variantId || null });
     if (!result?.ok && result?.error) {
       setError(result.error);
     }
   }
 
-  async function handleDeleteItem(productId) {
+  async function handleDeleteItem(cartItem) {
     setError('');
-    await deleteCartItem(productId);
+    await deleteCartItem(cartItem.productId, cartItem.variantId || null);
   }
 
   async function handlePlaceOrder() {
@@ -129,6 +198,14 @@ export function Checkout() {
       setError('Please enter your delivery street address.');
       return;
     }
+    if (deliverySchedule?.supported && !deliverySchedule.covered) {
+      setError(deliverySchedule.error || 'This delivery address is outside the configured delivery zones.');
+      return;
+    }
+    if (deliverySchedule?.supported && !selectedTimeSlotId) {
+      setError('Choose an available delivery date and time before placing your order.');
+      return;
+    }
 
     setError('');
     setPlacingOrder(true);
@@ -137,6 +214,11 @@ export function Checkout() {
         deliveryName: deliveryName.trim(),
         deliveryPhone: deliveryPhone.trim(),
         deliveryAddress: deliveryAddress.trim(),
+        ...(deliverySchedule?.supported ? {
+          addressId: selectedAddressId,
+          deliveryDate,
+          timeSlotId: selectedTimeSlotId
+        } : {}),
         deliveryNotes: deliveryNotes.trim(),
         paymentMethod,
         paymentReference: paymentReference.trim()
@@ -153,6 +235,15 @@ export function Checkout() {
   }
 
   const count = paymentSummary ? paymentSummary.totalItems : totalQuantity;
+  const selectedAddress = addresses.find((address) => address.id === selectedAddressId);
+  const selectedScheduleSlot = deliverySchedule?.slots?.find((slot) => slot.id === selectedTimeSlotId && slot.available);
+  const scheduleFee = selectedScheduleSlot?.deliveryFeeCents;
+  const effectiveShippingCents = deliverySchedule?.supported
+    ? (scheduleFee ?? 0)
+    : paymentSummary?.shippingCostCents || 0;
+  const effectiveBeforeTaxCents = (paymentSummary?.productCostCents || 0) + effectiveShippingCents;
+  const effectiveTaxCents = Math.round(effectiveBeforeTaxCents * 0.1);
+  const effectiveTotalCents = effectiveBeforeTaxCents + effectiveTaxCents;
 
   return (
     <>
@@ -171,6 +262,7 @@ export function Checkout() {
           </div>
 
           <div className="checkout-header-right-section">
+            <ThemeToggle compact />
             <img src="/images/icons/checkout-lock-icon.png" alt="Secure checkout" />
           </div>
         </div>
@@ -200,36 +292,40 @@ export function Checkout() {
           <div className="order-summary">
             {cartItems.map((cartItem) => {
               const product = cartItem.product;
+              const variant = cartItem.variant;
               if (!product) {
                 return null;
               }
 
+              const priceSource = variant || product;
               const effectivePrice =
-                product.discountPriceCents !== null &&
-                product.discountPriceCents !== undefined &&
-                product.discountPriceCents < product.priceCents
-                  ? product.discountPriceCents
-                  : product.priceCents;
+                priceSource.discountPriceCents !== null &&
+                priceSource.discountPriceCents !== undefined &&
+                priceSource.discountPriceCents < priceSource.priceCents
+                  ? priceSource.discountPriceCents
+                  : priceSource.priceCents;
 
               const selectedOption = deliveryOptions.find(
                 (option) => option.id === cartItem.deliveryOptionId
               );
 
               return (
-                <div key={cartItem.productId} className="cart-item-container">
-                  <div className="delivery-date">
+                <div key={cartItem.variantKey || `${cartItem.productId}-legacy`} className="cart-item-container">
+                  {!deliverySchedule?.supported && <div className="delivery-date">
                     Delivery date: {selectedOption ? formatDeliveryDate(selectedOption.estimatedDeliveryTimeMs) : ''}
-                  </div>
+                  </div>}
 
                   <div className="cart-item-details-grid">
                     <img
                       className="product-image"
-                      src={`/${String(product.image || '').replace(/^\//, '')}`}
+                      src={`/${String(variant?.image || product.image || '').replace(/^\//, '')}`}
                       alt={product.name}
                     />
 
                     <div className="cart-item-details">
                       <div className="product-name">{product.name}</div>
+                      {variant?.attributes?.length > 0 && <div className="cart-variant-details">{variant.attributes.map((attribute) => `${attribute.name}: ${typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : attribute.value}`).join(' · ')}</div>}
+                      {variant?.sku && <div className="cart-variant-details">SKU: {variant.sku}</div>}
                       <div className="product-price">{formatPrice(effectivePrice)}</div>
                       <div className="product-quantity">
                         <span>
@@ -237,7 +333,7 @@ export function Checkout() {
                           <select
                             className="quantity-label"
                             value={cartItem.quantity}
-                            onChange={(event) => handleQuantityChange(cartItem.productId, event.target.value)}
+                            onChange={(event) => handleQuantityChange(cartItem, event.target.value)}
                             aria-label={`Quantity for ${product.name}`}
                           >
                             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
@@ -249,29 +345,29 @@ export function Checkout() {
                         </span>
                         <span
                           className="update-quantity-link link-primary"
-                          onClick={() => handleQuantityChange(cartItem.productId, cartItem.quantity)}
+                          onClick={() => handleQuantityChange(cartItem, cartItem.quantity)}
                         >
                           Update
                         </span>
                         <span
                           className="delete-quantity-link link-primary"
-                          onClick={() => handleDeleteItem(cartItem.productId)}
+                          onClick={() => handleDeleteItem(cartItem)}
                         >
                           Delete
                         </span>
                       </div>
                     </div>
 
-                    <div className="delivery-options">
+                    {!deliverySchedule?.supported && <div className="delivery-options">
                       <div className="delivery-options-title">Choose a delivery option:</div>
                       {deliveryOptions.map((option) => (
                         <div key={option.id} className="delivery-option">
                           <input
                             type="radio"
                             checked={option.id === cartItem.deliveryOptionId}
-                            onChange={() => handleDeliveryOptionChange(cartItem.productId, option.id)}
+                            onChange={() => handleDeliveryOptionChange(cartItem, option.id)}
                             className="delivery-option-input"
-                            name={`delivery-option-${cartItem.productId}`}
+                            name={`delivery-option-${cartItem.variantKey || cartItem.productId}`}
                           />
                           <div>
                             <div className="delivery-option-date">
@@ -283,7 +379,7 @@ export function Checkout() {
                           </div>
                         </div>
                       ))}
-                    </div>
+                    </div>}
                   </div>
                 </div>
               );
@@ -315,15 +411,50 @@ export function Checkout() {
                       />
                     </div>
                     <div className="checkout-field checkout-field-full">
-                      <label htmlFor="chk-address">Delivery Address</label>
-                      <input
-                        id="chk-address"
-                        type="text"
-                        value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
-                        placeholder="Street address, city, postal code"
-                      />
+                      {addresses.length > 0 ? (
+                        <>
+                          <label htmlFor="chk-address-select">Saved delivery location</label>
+                          <select id="chk-address-select" value={selectedAddressId} onChange={(event) => {
+                            const address = addresses.find((entry) => entry.id === event.target.value);
+                            setSelectedAddressId(event.target.value);
+                            if (address) {
+                              setDeliveryName(address.recipientName);
+                              setDeliveryPhone(address.phone);
+                              setDeliveryAddress(formatAddress(address));
+                            }
+                          }}>
+                            {addresses.map((address) => <option key={address.id} value={address.id}>{address.label} — {formatAddress(address)}</option>)}
+                          </select>
+                          {selectedAddress && <div className="checkout-address-summary">Delivering to {selectedAddress.recipientName}: {formatAddress(selectedAddress)}</div>}
+                          <Link to="/account/addresses" className="link-primary">Manage saved addresses</Link>
+                        </>
+                      ) : (
+                        <>
+                          <label htmlFor="chk-address">Delivery Address</label>
+                          <input id="chk-address" type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Street address, city, postal code" />
+                          {deliverySchedule?.supported && <p className="checkout-field-help">Save a delivery location before selecting a scheduled time. <Link to="/account/addresses">Manage addresses</Link></p>}
+                        </>
+                      )}
                     </div>
+                    {deliverySchedule?.supported && addresses.length > 0 && (
+                      <div className="checkout-field checkout-field-full checkout-schedule-fields">
+                        <label htmlFor="delivery-date">Delivery date</label>
+                        <input id="delivery-date" type="date" min={localDateString()} value={deliveryDate} onChange={(event) => setDeliveryDate(event.target.value)} />
+                        <label htmlFor="delivery-slot">Delivery time ({deliverySchedule.timeZone})</label>
+                        {deliverySchedule.covered ? (
+                          <select id="delivery-slot" value={selectedTimeSlotId} onChange={(event) => setSelectedTimeSlotId(event.target.value)}>
+                            <option value="">Choose an available time</option>
+                            {(deliverySchedule.slots || []).map((slot) => (
+                              <option key={slot.id} value={slot.id} disabled={!slot.available}>
+                                {slot.label} — {slot.available ? `${formatPrice(slot.deliveryFeeCents)} delivery` : slot.unavailableReason}
+                              </option>
+                            ))}
+                          </select>
+                        ) : <p role="alert">{deliverySchedule.error || 'This address is outside current delivery zones.'}</p>}
+                        {selectedScheduleSlot && <p className="checkout-field-help">Delivery to {deliverySchedule.zone?.name}. The backend checked preparation requirements and slot capacity.</p>}
+                        {deliverySchedule.productRequirements?.some((item) => item.serviceMethod) && <ul className="checkout-field-help">{deliverySchedule.productRequirements.filter((item) => item.serviceMethod).map((item) => <li key={item.productId}>{item.name}: {item.serviceMethod}</li>)}</ul>}
+                      </div>
+                    )}
                     <div className="checkout-field">
                       <label htmlFor="chk-paymethod">Payment Method</label>
                       <select
@@ -377,28 +508,28 @@ export function Checkout() {
 
               <div className="payment-summary-row">
                 <div>Shipping &amp; handling:</div>
-                <div className="payment-summary-money">{formatPrice(paymentSummary.shippingCostCents)}</div>
+                <div className="payment-summary-money">{deliverySchedule?.supported && !selectedScheduleSlot ? 'Choose a time' : formatPrice(effectiveShippingCents)}</div>
               </div>
 
               <div className="payment-summary-row subtotal-row">
                 <div>Total before tax:</div>
-                <div className="payment-summary-money">{formatPrice(paymentSummary.totalCostBeforeTaxCents)}</div>
+                <div className="payment-summary-money">{formatPrice(effectiveBeforeTaxCents)}</div>
               </div>
 
               <div className="payment-summary-row">
                 <div>Estimated tax (10%):</div>
-                <div className="payment-summary-money">{formatPrice(paymentSummary.taxCents)}</div>
+                <div className="payment-summary-money">{formatPrice(effectiveTaxCents)}</div>
               </div>
 
               <div className="payment-summary-row total-row">
                 <div>Order total:</div>
-                <div className="payment-summary-money">{formatPrice(paymentSummary.totalCostCents)}</div>
+                <div className="payment-summary-money">{formatPrice(effectiveTotalCents)}</div>
               </div>
 
               <button
                 className="place-order-button button-primary"
                 type="button"
-                disabled={placingOrder || cartItems.length === 0}
+                disabled={placingOrder || cartItems.length === 0 || (deliverySchedule?.supported && (!deliverySchedule.covered || !selectedScheduleSlot || addresses.length === 0))}
                 onClick={handlePlaceOrder}
               >
                 {!isAuthenticated

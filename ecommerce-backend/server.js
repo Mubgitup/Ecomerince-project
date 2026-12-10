@@ -32,6 +32,7 @@ import resetRoutes from './routes/reset.js';
 import paymentSummaryRoutes from './routes/paymentSummary.js';
 import websiteContentRoutes from './routes/websiteContent.js';
 import securityRoutes from './routes/security.js';
+import stockNotificationRoutes from './routes/stockNotifications.js';
 
 import { defaultProducts } from './defaultData/defaultProducts.js';
 import { defaultDeliveryOptions } from './defaultData/defaultDeliveryOptions.js';
@@ -153,6 +154,7 @@ app.use('/api/reset', resetRoutes);
 app.use('/api/payment-summary', paymentSummaryRoutes);
 app.use('/api/website-content', websiteContentRoutes);
 app.use('/api/security', securityRoutes);
+app.use('/api/stock-notifications', stockNotificationRoutes);
 
 // Serve static files from the dist folder if present
 app.use(express.static(path.join(__dirname, 'dist')));

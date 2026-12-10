@@ -54,6 +54,7 @@ export function TrackingOrders() {
   useEffect(() => {
     const orderId = searchParams.get('orderId');
     const productId = searchParams.get('productId');
+    const variantId = searchParams.get('variantId');
 
     if (!orderId) {
       setLoading(false);
@@ -65,6 +66,7 @@ export function TrackingOrders() {
       try {
         const order = await getOrder(orderId, 'products');
         const matched =
+          (order.products || []).find((p) => String(p.productId) === String(productId) && (!variantId || String(p.variantId || '') === String(variantId))) ||
           (order.products || []).find((p) => String(p.productId) === String(productId)) ||
           (order.products || [])[0];
         if (!ignore && matched) {
@@ -74,9 +76,15 @@ export function TrackingOrders() {
             paymentStatus: order.paymentStatus || 'Pending',
             statusHistory: order.statusHistory || [],
             productId: matched.productId,
+            variantId: matched.variantId,
+            sku: matched.sku,
+            attributes: matched.attributes,
             quantity: matched.quantity,
             estimatedDeliveryTimeMs: matched.estimatedDeliveryTimeMs,
-            product: matched.product
+            product: matched.product,
+            deliveryDate: order.deliveryDate,
+            deliverySnapshot: order.deliverySnapshot,
+            deliveryTimeZone: order.deliveryTimeZone
           });
         }
       } catch {
@@ -122,7 +130,9 @@ export function TrackingOrders() {
             </Link>
 
             <div className="delivery-date">
-              {isException
+              {trackingState.deliveryDate
+                ? `Scheduled for ${new Date(`${trackingState.deliveryDate}T00:00:00`).toLocaleDateString()} · ${trackingState.deliverySnapshot?.timeLabel || ''} ${trackingState.deliveryTimeZone || ''}`
+                : isException
                 ? `Status: ${orderStatus}`
                 : orderStatus === 'Delivered'
                   ? `Delivered on ${formatDate(trackingState.estimatedDeliveryTimeMs)}`
@@ -130,6 +140,8 @@ export function TrackingOrders() {
             </div>
 
             <div className="product-info">{trackingState.product.name}</div>
+            {trackingState.sku && <div className="product-info">SKU: {trackingState.sku}</div>}
+            {trackingState.attributes && <div className="product-info">{Object.values(trackingState.attributes).map((attribute) => `${attribute.name}: ${typeof attribute.value === 'object' ? `${attribute.value.value} ${attribute.value.unit || ''}` : attribute.value}`).join(' · ')}</div>}
             <div className="product-info">Quantity: {trackingState.quantity}</div>
             <div className="product-info">
               Order Status: <strong>{orderStatus}</strong> &middot; Payment: <strong>{paymentStatus}</strong>

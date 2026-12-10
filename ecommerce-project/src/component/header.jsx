@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { BellIcon } from './Icons.jsx';
 import { getNotifications } from '../api.js';
 import { useWebsiteContent } from '../context/WebsiteContentContext.jsx';
+import { ThemeToggle } from './ThemeToggle.jsx';
 
 export function Header({ onSearch, searchTerm = '' }) {
   const { totalQuantity } = useCart();
@@ -85,6 +86,7 @@ export function Header({ onSearch, searchTerm = '' }) {
       </form>
 
       <div className="right-section">
+        <ThemeToggle compact />
         {(website.navigation || []).filter((item) => item.enabled !== false).map((item) => (
           <Link key={`${item.href}-${item.label}`} className="orders-link header-link hide-on-small" to={item.href}>
             <span className="orders-text">{item.label}</span>

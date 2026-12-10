@@ -82,6 +82,16 @@ export function AccountPage() {
 
           <div className="account-card">
             <div>
+              <h3>Saved Delivery Addresses</h3>
+              <p>Save more than one delivery location and choose a destination at checkout.</p>
+            </div>
+            <Link to="/account/addresses" className="button-primary account-btn-link">
+              Manage Addresses
+            </Link>
+          </div>
+
+          <div className="account-card">
+            <div>
               <h3>Password &amp; Security</h3>
               <p>
                 Keep your account safe by updating your password regularly.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
 import { StoreSubNav } from './AdminSubNav.jsx';
 import { getAdminInventory, updateAdminInventory, notifyStockShortage, getErrorMessage } from '../../api.js';
@@ -196,7 +197,7 @@ export function InventoryManagement() {
                   const isLow = !isOut && p.stockQuantity <= p.lowStockThreshold;
                   return (
                     <tr key={p.id}>
-                      <td style={{ fontWeight: 600 }}>{p.name}</td>
+                      <td style={{ fontWeight: 600 }}>{p.name}{p.hasVariants && <div><Link to={`/admin/products/${p.id}/variants`} className="link-primary">Manage variation stock</Link></div>}</td>
                       <td>
                         <span className={`admin-badge ${isOut ? 'badge-red' : isLow ? 'badge-yellow' : 'badge-green'}`}>
                           {p.availabilityStatus || (isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock')}
@@ -207,7 +208,7 @@ export function InventoryManagement() {
                           type="number"
                           min="0"
                           step="1"
-                          disabled={!canAdjust}
+                          disabled={!canAdjust || p.hasVariants}
                           className="admin-input"
                           style={{ width: '80px' }}
                           value={drafts[p.id]?.stockQuantity ?? '0'}
@@ -222,7 +223,7 @@ export function InventoryManagement() {
                           type="number"
                           min="0"
                           step="1"
-                          disabled={!canAdjust}
+                          disabled={!canAdjust || p.hasVariants}
                           className="admin-input"
                           style={{ width: '75px' }}
                           value={drafts[p.id]?.lowStockThreshold ?? '10'}
@@ -249,6 +250,7 @@ export function InventoryManagement() {
                           <select
                             className="admin-select"
                             style={{ fontSize: '12px', padding: '6px' }}
+                            disabled={p.hasVariants}
                             value={drafts[p.id]?.movementType || 'Adjustment'}
                             onChange={(e) => handleDraftChange(p.id, 'movementType', e.target.value)}
                           >
@@ -278,10 +280,10 @@ export function InventoryManagement() {
                           <button
                             type="button"
                             className="admin-btn admin-btn-primary"
-                            disabled={savingId === p.id}
+                            disabled={savingId === p.id || p.hasVariants}
                             onClick={() => handleSaveRow(p)}
                           >
-                            {savingId === p.id ? 'Saving...' : 'Update'}
+                            {savingId === p.id ? 'Saving...' : p.hasVariants ? 'Use variations' : 'Update'}
                           </button>
                         </td>
                       )}

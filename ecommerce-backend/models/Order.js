@@ -97,6 +97,44 @@ export const Order = sequelize.define('Order', {
     type: DataTypes.TEXT,
     allowNull: true
   },
+  addressIdAtPurchase: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
+  deliveryAddressSnapshot: {
+    type: DataTypes.JSON,
+    allowNull: false,
+    defaultValue: {}
+  },
+  deliveryDate: {
+    type: DataTypes.DATEONLY,
+    allowNull: true
+  },
+  deliveryStartMinute: {
+    type: DataTypes.SMALLINT,
+    allowNull: true
+  },
+  deliveryEndMinute: {
+    type: DataTypes.SMALLINT,
+    allowNull: true
+  },
+  deliveryTimeZone: {
+    type: DataTypes.STRING(80),
+    allowNull: true
+  },
+  deliveryZoneId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
+  deliveryTimeSlotId: {
+    type: DataTypes.UUID,
+    allowNull: true
+  },
+  deliverySnapshot: {
+    type: DataTypes.JSON,
+    allowNull: false,
+    defaultValue: {}
+  },
   cancellationReason: {
     type: DataTypes.STRING(500),
     allowNull: true

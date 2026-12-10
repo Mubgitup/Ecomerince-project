@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { EyeIcon, EyeOffIcon, ShieldIcon } from '../../component/Icons.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getErrorMessage } from '../../api.js';
+import { ThemeToggle } from '../../component/ThemeToggle.jsx';
 import '../auth/AuthPages.css';
 
 export function AdminLoginPage() {
@@ -46,6 +47,7 @@ export function AdminLoginPage() {
   return (
     <>
       <title>Management Sign In | Ecommerce Project</title>
+      <div className="theme-standalone"><ThemeToggle /></div>
       <div className="auth-page" style={{ paddingTop: '64px' }}>
         <div className="auth-card">
           <div className="auth-brand-row">

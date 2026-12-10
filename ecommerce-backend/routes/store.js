@@ -1,5 +1,14 @@
 import express from 'express';
 import { requirePermission } from '../middleware/auth.js';
+import {
+  createProductVariant,
+  listCategoryProductAttributes,
+  listProductAttributes,
+  listProductVariants,
+  saveProductAttribute,
+  updateProductVariant
+} from '../controllers/productCatalogController.js';
+import { adjustProductVariantInventory, cancelManagedStockSubscription, listStockNotificationManagement, getBackInStockHistory } from '../controllers/stockNotificationController.js';
 import { uploadProductImage, validateUploadedImage } from '../middleware/upload.js';
 import {
   listStoreProducts,
@@ -34,6 +43,18 @@ function handleUpload(req, res, next) {
 
 router.get('/categories', requirePermission('products.read', 'inventory.read'), listCategories);
 router.post('/categories', requirePermission('products.write'), createCategory);
+
+router.get('/attributes', requirePermission('products.read', 'inventory.read'), listProductAttributes);
+router.post('/attributes', requirePermission('products.write'), saveProductAttribute);
+router.put('/attributes/:id', requirePermission('products.write'), saveProductAttribute);
+router.get('/categories/:categoryId/attributes', requirePermission('products.read', 'inventory.read'), listCategoryProductAttributes);
+router.get('/products/:productId/variants', requirePermission('products.read', 'inventory.read'), listProductVariants);
+router.post('/products/:productId/variants', requirePermission('products.write'), createProductVariant);
+router.put('/variants/:variantId', requirePermission('products.write'), updateProductVariant);
+router.put('/variants/:variantId/inventory', requirePermission('inventory.adjust'), adjustProductVariantInventory);
+router.get('/stock-notifications', requirePermission('inventory.notifications.manage'), listStockNotificationManagement);
+router.delete('/stock-notifications/:subscriptionId', requirePermission('inventory.notifications.manage'), cancelManagedStockSubscription);
+router.get('/stock-notifications/history', requirePermission('inventory.notifications.manage'), getBackInStockHistory);
 
 router.get('/products', requirePermission('products.read', 'inventory.read'), listStoreProducts);
 router.get('/products/:id/history', requirePermission('products.read', 'inventory.read'), getStoreProductHistory);

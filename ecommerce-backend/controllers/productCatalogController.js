@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { Op } from 'sequelize';
 import {
   sequelize,
+  BusinessSetting,
   Category,
   CategoryProductAttribute,
   InventoryMovement,
@@ -450,8 +451,44 @@ export async function updateProductVariant(req, res, next) {
         updates[field] = req.body[field] === true;
       }
     }
-    if (updates.discountPriceCents !== undefined && updates.discountPriceCents !== null && updates.discountPriceCents >= (updates.priceCents ?? variant.priceCents)) {
+    const finalPriceCents = updates.priceCents ?? variant.priceCents;
+    const finalDiscountCents = updates.discountPriceCents !== undefined
+      ? updates.discountPriceCents
+      : variant.discountPriceCents;
+    if (finalDiscountCents !== null && finalDiscountCents !== undefined && finalDiscountCents >= finalPriceCents) {
       return res.status(400).json({ error: 'Discount price must be lower than the regular price.' });
+    }
+
+    const priceChanging = (updates.priceCents !== undefined && updates.priceCents !== variant.priceCents)
+      || (updates.discountPriceCents !== undefined && updates.discountPriceCents !== variant.discountPriceCents);
+    if (priceChanging) {
+      const permSet = new Set(req.userPermissions || []);
+      const canOverridePrice = req.userRole === 'super_admin' || permSet.has('prices.override') || permSet.has('prices.approve');
+      if (!canOverridePrice) {
+        const policies = await BusinessSetting.findByPk('approval_policies');
+        const configuredLimit = Number(policies?.settingValue?.priceChangeThresholdPercent ?? 10);
+        const limitPercent = Number.isFinite(configuredLimit)
+          ? Math.max(0, Math.min(100, configuredLimit))
+          : 10;
+        const withinLimit = (current, next) => {
+          const baseline = Math.max(1, Number(current) || 0);
+          return (Math.abs(Number(next) - Number(current || 0)) / baseline) * 100 <= limitPercent;
+        };
+        const canChangeWithinLimit = req.userRole === 'store_manager';
+        const priceExceeds = updates.priceCents !== undefined
+          && !withinLimit(variant.priceCents, updates.priceCents);
+        const currentDiscountBaseline = variant.discountPriceCents ?? variant.priceCents;
+        const nextDiscountBasis = updates.discountPriceCents !== undefined
+          ? (updates.discountPriceCents ?? (updates.priceCents ?? variant.priceCents))
+          : currentDiscountBaseline;
+        const discountExceeds = updates.discountPriceCents !== undefined
+          && !withinLimit(currentDiscountBaseline, nextDiscountBasis);
+        if (!canChangeWithinLimit || priceExceeds || discountExceeds) {
+          return res.status(403).json({
+            error: `Variation price changes require price approval or the Store & Inventory Manager limit of ${limitPercent}%. Ask the Owner/General Manager to update this variation price.`
+          });
+        }
+      }
     }
     if (req.body?.attributeValues !== undefined) {
       const validated = validateAttributeValues(req.body.attributeValues, definitions);

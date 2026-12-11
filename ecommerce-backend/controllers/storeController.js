@@ -117,6 +117,23 @@ export async function listStoreProducts(req, res, next) {
   }
 }
 
+export async function getStoreProduct(req, res, next) {
+  try {
+    const product = await Product.findByPk(req.params.id, {
+      include: [
+        { model: Category, as: 'category', attributes: ['id', 'name', 'slug'] },
+        { model: ProductVariant, as: 'variants', attributes: ['id', 'sku', 'priceCents', 'stockQuantity', 'isActive'], required: false }
+      ]
+    });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    return res.json(product);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function createStoreProduct(req, res, next) {
   try {
     const name = sanitizeText(req.body.name, 255);
@@ -150,6 +167,10 @@ export async function createStoreProduct(req, res, next) {
     }
     if (stockQuantity === null || lowStockThreshold === null) {
       return res.status(400).json({ error: 'Stock and low-stock threshold must be non-negative integers.' });
+    }
+    const canAdjustInventory = req.userRole === 'super_admin' || (req.userPermissions || []).includes('inventory.adjust');
+    if (stockQuantity > 0 && !canAdjustInventory) {
+      return res.status(403).json({ error: 'Inventory adjustment permission is required to set initial stock.' });
     }
 
     let imagePath = sanitizeText(req.body.image || '', 255);
@@ -260,6 +281,22 @@ export async function updateStoreProduct(req, res, next) {
       availabilityStatus: product.availabilityStatus
     };
 
+    let requestedStockQuantity = null;
+    if (req.body.stockQuantity !== undefined) {
+      requestedStockQuantity = parseNonNegativeInt(req.body.stockQuantity);
+      if (requestedStockQuantity === null) {
+        return res.status(400).json({ error: 'Stock quantity must be a non-negative integer.' });
+      }
+      if (requestedStockQuantity !== product.stockQuantity) {
+        const canAdjustInventory = req.userRole === 'super_admin' || (req.userPermissions || []).includes('inventory.adjust');
+        if (!canAdjustInventory) {
+          return res.status(403).json({
+            error: 'Inventory adjustment permission is required to change stock from the product editor.'
+          });
+        }
+      }
+    }
+
     const permSet = new Set(req.userPermissions || []);
     const canOverridePrice = req.userRole === 'super_admin' || permSet.has('prices.override');
     const policies = await BusinessSetting.findByPk('approval_policies');
@@ -369,14 +406,8 @@ export async function updateStoreProduct(req, res, next) {
     }
 
     await sequelize.transaction(async (transaction) => {
-      if (req.body.stockQuantity !== undefined) {
-        const nextStock = parseNonNegativeInt(req.body.stockQuantity);
-        if (nextStock === null) {
-          const err = new Error('Stock quantity must be a non-negative integer.');
-          err.statusCode = 400;
-          throw err;
-        }
-        const delta = nextStock - product.stockQuantity;
+      if (requestedStockQuantity !== null) {
+        const delta = requestedStockQuantity - product.stockQuantity;
         if (delta !== 0) {
           await adjustProductStock({
             product,

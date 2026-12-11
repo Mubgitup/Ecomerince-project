@@ -7,6 +7,13 @@ const addressFields = [
   'street', 'building', 'houseNumber', 'landmark', 'deliveryInstructions'
 ];
 
+function parseCoordinate(value, minimum, maximum) {
+  if (value === undefined || value === null || String(value).trim() === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < minimum || parsed > maximum) return Number.NaN;
+  return Number(parsed.toFixed(7));
+}
+
 function cleanAddress(body = {}) {
   const result = {};
   for (const field of addressFields) {
@@ -14,6 +21,8 @@ function cleanAddress(body = {}) {
     result[field] = sanitizeText(body[field] ?? '', max);
   }
   result.label = result.label || 'Other';
+  result.latitude = parseCoordinate(body.latitude, -90, 90);
+  result.longitude = parseCoordinate(body.longitude, -180, 180);
   return result;
 }
 
@@ -37,7 +46,14 @@ async function matchZone(address) {
 function validateAddress(address) {
   const required = ['recipientName', 'phone', 'country', 'city', 'street'];
   const missing = required.find((field) => address[field].length < (field === 'phone' ? 5 : 2));
-  return missing ? `${missing[0].toUpperCase()}${missing.slice(1)} is required.` : '';
+  if (missing) return `${missing[0].toUpperCase()}${missing.slice(1)} is required.`;
+  if (Number.isNaN(address.latitude) || Number.isNaN(address.longitude)) {
+    return 'Latitude must be between -90 and 90, and longitude between -180 and 180.';
+  }
+  if ((address.latitude === null) !== (address.longitude === null)) {
+    return 'Provide both latitude and longitude, or leave both empty.';
+  }
+  return '';
 }
 
 export async function listCustomerAddresses(req, res, next) {

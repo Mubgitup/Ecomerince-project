@@ -8,6 +8,7 @@ import {
   DeliveryProductRule,
   DeliveryTimeSlot,
   DeliveryZone,
+  Order,
   Product,
   ProductVariant,
   sequelize
@@ -38,7 +39,9 @@ function addressSnapshot(address) {
     building: address.building,
     houseNumber: address.houseNumber,
     landmark: address.landmark,
-    deliveryInstructions: address.deliveryInstructions
+    deliveryInstructions: address.deliveryInstructions,
+    latitude: address.latitude,
+    longitude: address.longitude
   };
 }
 
@@ -121,7 +124,8 @@ async function getScheduleContext({ addressId, userId, date, transaction, cartIt
 
   const items = await prepareDeliveryItems(cartItems, transaction);
   const rules = [...new Map(items.filter((item) => item.rule).map((item) => [item.rule.id, item.rule])).values()];
-  const weekdayAllowed = items.every((item) => !item.rule || (item.rule.allowedWeekdays || []).includes(parsedDate.weekday));
+  const blockedItems = items.filter((item) => item.rule && !(item.rule.allowedWeekdays || []).includes(parsedDate.weekday));
+  const weekdayAllowed = blockedItems.length === 0;
   const blackout = await DeliveryBlackoutDate.findOne({ where: { date }, transaction });
   const slots = await DeliveryTimeSlot.findAll({
     where: { dayOfWeek: parsedDate.weekday, isActive: true },
@@ -137,13 +141,17 @@ async function getScheduleContext({ addressId, userId, date, transaction, cartIt
     : [];
   const usedBySlot = new Map();
   for (const booking of bookings) usedBySlot.set(booking.timeSlotId, (usedBySlot.get(booking.timeSlotId) || 0) + booking.capacityUnits);
-  return { address, zone, parsedDate, items, rules, weekdayAllowed, blackout, slots, usedBySlot };
+  return { address, zone, parsedDate, items, rules, weekdayAllowed, blockedItems, blackout, slots, usedBySlot };
 }
 
 function toSlotResponse(context, subtotalCents, now = Date.now()) {
-  const { zone, date, slots, usedBySlot, items, rules, weekdayAllowed, blackout } = context;
+  const { zone, date, slots, usedBySlot, items, rules, weekdayAllowed, blockedItems, blackout } = context;
   const fee = calculateDeliveryCharge({ zone, rules, items, subtotalCents });
   const leadMinutes = deliveryLeadMinutes(rules);
+  const blockedNames = (blockedItems || []).map((item) => item.product.name);
+  const blockedSummary = blockedNames.length > 2
+    ? `${blockedNames.slice(0, 2).join(', ')} and ${blockedNames.length - 2} more item(s)`
+    : blockedNames.join(', ');
   return slots.map((slot) => {
     const startAtMs = dateTimeInZoneToEpoch(date, slot.startMinute, zone.timeZone || 'UTC');
     const endAtMs = dateTimeInZoneToEpoch(date, slot.endMinute % 1440, zone.timeZone || 'UTC');
@@ -162,7 +170,7 @@ function toSlotResponse(context, subtotalCents, now = Date.now()) {
       capacityRemaining: Math.max(0, slot.capacity - used),
       available,
       unavailableReason: blackout ? 'No deliveries are scheduled for this date.'
-        : !weekdayAllowed ? 'This date is outside the allowed delivery days for one or more products.'
+        : !weekdayAllowed ? `${blockedSummary || 'One or more products'} cannot be delivered on this weekday. Choose another date.`
           : startAtMs === null ? 'This local time does not exist in the delivery timezone.'
             : startAtMs < now + leadMinutes * 60000 ? 'This time does not meet product preparation requirements.'
               : !hasCapacity(used, 1, slot.capacity) ? 'This delivery time has reached capacity.' : null,
@@ -205,7 +213,15 @@ export async function getCustomerDeliverySchedule(req, res, next) {
         eligible: !item.rule || item.rule.isEligible,
         preparationMinutes: item.rule?.preparationMinutes || 0,
         handlingMinutes: item.rule?.handlingMinutes || 0,
+        allowedWeekdays: item.rule?.allowedWeekdays || null,
+        blockedOnSelectedDate: (context.blockedItems || []).some((blocked) => blocked.product.id === item.product.id),
         serviceMethod: item.rule?.serviceMethod || null
+      })),
+      schedulingConflicts: (context.blockedItems || []).map((item) => ({
+        productId: item.product.id,
+        name: item.product.name,
+        allowedWeekdays: item.rule?.allowedWeekdays || [],
+        reason: `${item.product.name} cannot be delivered on this weekday under its configured delivery rule.`
       })),
       slots
     });
@@ -300,14 +316,87 @@ export async function validateAndReserveDelivery({ addressId, deliveryDate, time
         minimumLeadMinutes: item.rule?.minimumLeadMinutes || 0,
         handlingMinutes: item.rule?.handlingMinutes || 0,
         handlingFeeCents: item.rule?.handlingFeeCents || 0,
+        allowedWeekdays: item.rule?.allowedWeekdays || null,
         serviceMethod: item.rule?.serviceMethod || null
       }))
     }
   };
 }
 
-export async function getDeliveryConfiguration(req, res, next) {
+export async function getDeliveryScheduleOverview(req, res, next) {
   try {
+    const today = new Date().toISOString().slice(0, 10);
+    const requestedDate = req.query.date ? sanitizeText(req.query.date, 10) : '';
+    if (requestedDate && !parseDateOnly(requestedDate)) {
+      return res.status(400).json({ error: 'Enter a valid date in YYYY-MM-DD format.' });
+    }
+    const where = { status: 'confirmed' };
+    if (requestedDate) where.deliveryDate = requestedDate;
+    else where.deliveryDate = { [Op.gte]: today };
+
+    const bookings = await DeliveryBooking.findAll({
+      where,
+      include: [
+        {
+          model: DeliveryTimeSlot,
+          as: 'timeSlot',
+          attributes: ['id', 'name', 'dayOfWeek', 'startMinute', 'endMinute', 'capacity']
+        },
+        { model: DeliveryZone, as: 'zone', attributes: ['id', 'name', 'timeZone'] },
+        {
+          model: Order,
+          as: 'order',
+          attributes: [
+            'id', 'orderStatus', 'deliveryName', 'deliveryPhone', 'deliveryAddress',
+            'deliveryNotes', 'deliveryAddressSnapshot', 'shippingCents', 'deliveryDate',
+            'deliveryStartMinute', 'deliveryEndMinute', 'deliveryTimeZone', 'userId'
+          ]
+        }
+      ],
+      order: [['deliveryDate', 'ASC'], ['createdAt', 'ASC']],
+      limit: 500
+    });
+
+    const usage = new Map();
+    for (const booking of bookings) {
+      const key = `${booking.deliveryDate}|${booking.timeSlotId}`;
+      const entry = usage.get(key) || {
+        deliveryDate: booking.deliveryDate,
+        timeSlotId: booking.timeSlotId,
+        timeSlot: booking.timeSlot,
+        usedUnits: 0,
+        bookings: []
+      };
+      entry.usedUnits += booking.capacityUnits;
+      entry.bookings.push(booking.id);
+      usage.set(key, entry);
+    }
+    const conflicts = [...usage.values()]
+      .filter((entry) => entry.timeSlot && entry.usedUnits > entry.timeSlot.capacity)
+      .map((entry) => ({
+        deliveryDate: entry.deliveryDate,
+        timeSlotId: entry.timeSlotId,
+        timeSlotName: entry.timeSlot?.name || 'Time slot',
+        capacity: entry.timeSlot?.capacity || 0,
+        bookedUnits: entry.usedUnits,
+        overBy: entry.usedUnits - (entry.timeSlot?.capacity || 0),
+        bookingIds: entry.bookings
+      }));
+
+    return res.json({
+      date: requestedDate || null,
+      fromDate: requestedDate ? null : today,
+      totalBookings: bookings.length,
+      totalCapacityUnits: bookings.reduce((sum, booking) => sum + booking.capacityUnits, 0),
+      conflicts,
+      bookings
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getDeliveryConfiguration(req, res, next) {  try {
     const [zones, slots, rules, blackouts] = await Promise.all([
       DeliveryZone.findAll({ order: [['country', 'ASC'], ['city', 'ASC'], ['name', 'ASC']] }),
       DeliveryTimeSlot.findAll({ order: [['dayOfWeek', 'ASC'], ['startMinute', 'ASC']] }),

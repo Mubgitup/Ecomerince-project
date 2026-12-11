@@ -9,6 +9,8 @@ import {
   sequelize
 } from '../models/index.js';
 import { adjustVariantStock } from '../services/inventoryService.js';
+import { isEmailConfigured } from '../services/emailService.js';
+import { retryStockNotificationDelivery as retryDelivery } from '../services/stockNotificationService.js';
 import { INVENTORY_MOVEMENT_TYPES } from '../models/InventoryMovement.js';
 import { parseNonNegativeInt, sanitizeText } from '../utils/validation.js';
 import { recordActivity } from '../services/auditService.js';
@@ -61,6 +63,29 @@ export async function cancelStockNotificationSubscription(req, res, next) {
   }
 }
 
+export async function listMyStockNotifications(req, res, next) {
+  try {
+    const subscriptions = await StockNotificationSubscription.findAll({
+      where: { userId: req.user.id },
+      include: [
+        { model: Product, as: 'product', attributes: ['id', 'name', 'image', 'isActive'] },
+        { model: ProductVariant, as: 'variant', attributes: ['id', 'sku', 'attributeValues', 'isActive'] },
+        {
+          model: StockNotificationDelivery,
+          as: 'deliveryHistory',
+          attributes: ['id', 'channel', 'status', 'attempts', 'lastError', 'sentAt', 'createdAt'],
+          separate: false
+        }
+      ],
+      order: [['createdAt', 'DESC'], [{ model: StockNotificationDelivery, as: 'deliveryHistory' }, 'createdAt', 'DESC']],
+      limit: 200
+    });
+    return res.json(subscriptions);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function listStockNotificationManagement(req, res, next) {
   try {
     const status = ['active', 'notified', 'cancelled'].includes(req.query.status) ? req.query.status : null;
@@ -75,11 +100,14 @@ export async function listStockNotificationManagement(req, res, next) {
       limit: 500
     });
     const deliveries = await StockNotificationDelivery.findAll({
-      include: [{ model: StockNotificationEvent, as: 'event', attributes: ['id', 'productId', 'variantId', 'createdAt'] }],
+      include: [
+        { model: StockNotificationEvent, as: 'event', attributes: ['id', 'productId', 'variantId', 'createdAt'] },
+        { model: StockNotificationSubscription, as: 'subscription', attributes: ['id', 'emailAddress', 'status', 'userId'] }
+      ],
       order: [['createdAt', 'DESC']],
       limit: 200
     });
-    return res.json({ subscriptions, deliveries });
+    return res.json({ subscriptions, deliveries, emailProviderConfigured: isEmailConfigured() });
   } catch (err) {
     return next(err);
   }
@@ -164,6 +192,31 @@ export async function getBackInStockHistory(req, res, next) {
     });
     return res.json(events);
   } catch (err) {
+    return next(err);
+  }
+}
+
+export async function retryStockNotificationDelivery(req, res, next) {
+  try {
+    const delivery = await retryDelivery(req.params.deliveryId);
+    await recordActivity({
+      user: req.user,
+      action: 'STOCK_NOTIFICATION_RETRIED',
+      entityType: 'StockNotificationDelivery',
+      entityId: delivery.id,
+      newValues: { status: delivery.status, attempts: delivery.attempts }
+    });
+    return res.json({
+      message: 'Email notification sent.',
+      delivery: {
+        id: delivery.id,
+        status: delivery.status,
+        attempts: delivery.attempts,
+        sentAt: delivery.sentAt
+      }
+    });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
     return next(err);
   }
 }

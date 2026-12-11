@@ -181,6 +181,11 @@ export async function getDeliveryConfiguration() {
   return response.data;
 }
 
+export async function getDeliveryScheduleOverview(date = '') {
+  const response = await api.get('/delivery/schedule/overview', { params: date ? { date } : {} });
+  return response.data;
+}
+
 export async function saveDeliveryConfiguration(type, id, payload) {
   const url = `/delivery/configuration/${type}${id ? `/${id}` : ''}`;
   const response = id ? await api.put(url, payload) : await api.post(url, payload);
@@ -222,6 +227,11 @@ export async function deleteCustomerAddress(id) {
 
 export async function createStockNotificationSubscription(productId, variantId = null) {
   const response = await api.post('/stock-notifications', { productId, variantId });
+  return response.data;
+}
+
+export async function getMyStockNotifications() {
+  const response = await api.get('/stock-notifications');
   return response.data;
 }
 
@@ -340,6 +350,11 @@ export async function getAdminProducts(params = {}) {
   return response.data;
 }
 
+export async function getAdminProduct(id) {
+  const response = await api.get(`/store/products/${id}`);
+  return response.data;
+}
+
 export async function getStoreProductHistory(id) {
   const response = await api.get(`/store/products/${id}/history`);
   return response.data;
@@ -437,6 +452,11 @@ export async function getBackInStockHistory() {
 
 export async function cancelManagedStockSubscription(id) {
   const response = await api.delete(`/store/stock-notifications/${id}`);
+  return response.data;
+}
+
+export async function retryStockNotificationDelivery(deliveryId) {
+  const response = await api.post(`/store/stock-notifications/deliveries/${deliveryId}/retry`);
   return response.data;
 }
 

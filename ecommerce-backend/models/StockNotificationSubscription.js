@@ -15,7 +15,7 @@ export const StockNotificationSubscription = sequelize.define('StockNotification
   updatedAt: { type: DataTypes.DATE(3) }
 }, {
   indexes: [
-    { unique: true, fields: ['userId', 'productId', 'subscriptionKey', 'status'] },
-    { fields: ['productId', 'variantId', 'status', 'createdAt'] }
+    { name: 'idx_stock_sub_user_product_key_status', unique: true, fields: ['userId', 'productId', 'subscriptionKey', 'status'] },
+    { name: 'idx_stock_sub_product_variant_status_created', fields: ['productId', 'variantId', 'status', 'createdAt'] }
   ]
 });

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { AdminLayout } from './AdminLayout.jsx';
 import { OrdersDeliverySubNav } from './AdminSubNav.jsx';
 import {
   getAdminCategories,
   getAdminProducts,
   getDeliveryConfiguration,
+  getDeliveryScheduleOverview,
   getErrorMessage,
   removeDeliveryConfiguration,
   saveDeliveryConfiguration
@@ -29,6 +31,9 @@ export function DeliveryConfiguration() {
   const [rule, setRule] = useState(blankRule);
   const [blackout, setBlackout] = useState({ date: '', reason: '' });
   const [editing, setEditing] = useState({ zone: '', slot: '', rule: '' });
+  const [schedule, setSchedule] = useState({ bookings: [], conflicts: [], totalBookings: 0, totalCapacityUnits: 0 });
+  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleLoading, setScheduleLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -51,13 +56,32 @@ export function DeliveryConfiguration() {
 
   useEffect(() => { reload(); }, [reload]);
 
+  const loadSchedule = useCallback(async (date = '') => {
+    setScheduleLoading(true);
+    try {
+      const data = await getDeliveryScheduleOverview(date);
+      setSchedule({
+        bookings: data.bookings || [],
+        conflicts: data.conflicts || [],
+        totalBookings: data.totalBookings || 0,
+        totalCapacityUnits: data.totalCapacityUnits || 0
+      });
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to load the delivery booking overview.'));
+    } finally {
+      setScheduleLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadSchedule(scheduleDate); }, [loadSchedule, scheduleDate]);
+
   async function save(type, id, payload, reset) {
     setSaving(true); setError(''); setNotice('');
     try {
       await saveDeliveryConfiguration(type, id, payload);
       reset();
       setNotice('Delivery configuration saved.');
-      await reload();
+      await Promise.all([reload(), loadSchedule(scheduleDate)]);
     } catch (err) { setError(getErrorMessage(err, 'Could not save delivery configuration.')); }
     finally { setSaving(false); }
   }
@@ -66,7 +90,7 @@ export function DeliveryConfiguration() {
     try {
       await removeDeliveryConfiguration(type, id);
       setNotice('Configuration record deactivated.');
-      await reload();
+      await Promise.all([reload(), loadSchedule(scheduleDate)]);
     } catch (err) { setError(getErrorMessage(err, 'Could not update this configuration.')); }
   }
 
@@ -96,6 +120,24 @@ export function DeliveryConfiguration() {
     setEditing((current) => ({ ...current, rule: row.id }));
     setRule({ ...row, preparationMinutes: String(row.preparationMinutes), minimumLeadMinutes: String(row.minimumLeadMinutes), handlingMinutes: String(row.handlingMinutes), handlingFee: centsToMoney(row.handlingFeeCents), perKgFee: centsToMoney(row.handlingFeePerKilogramCents), allowedWeekdays: row.allowedWeekdays || [], serviceMethod: row.serviceMethod || '' });
   }
+
+  const slotUsageRows = [...schedule.bookings.reduce((map, booking) => {
+    const key = `${booking.deliveryDate}|${booking.timeSlotId}`;
+    const entry = map.get(key) || {
+      key,
+      deliveryDate: booking.deliveryDate,
+      timeSlot: booking.timeSlot,
+      usedUnits: 0,
+      bookings: 0
+    };
+    entry.usedUnits += booking.capacityUnits || 1;
+    entry.bookings += 1;
+    map.set(key, entry);
+    return map;
+  }, new Map()).values()].sort((left, right) => (
+    `${left.deliveryDate}-${String(left.timeSlot?.startMinute || 0).padStart(4, '0')}`
+      .localeCompare(`${right.deliveryDate}-${String(right.timeSlot?.startMinute || 0).padStart(4, '0')}`)
+  ));
 
   return (
     <AdminLayout title="Delivery Schedule & Pricing">
@@ -165,6 +207,75 @@ export function DeliveryConfiguration() {
               <button className="admin-btn admin-btn-primary" disabled={saving}>Block date</button>
             </form>
             <div className="delivery-config-list">{configuration.blackouts.map((row) => <article key={row.id} className="delivery-config-row"><div><strong>{row.date}</strong><span>{row.reason || 'Unavailable'}</span></div><button type="button" className="admin-btn admin-btn-danger" onClick={() => deactivate('blackouts', row.id)}>Remove</button></article>)}</div>
+          </section>
+
+          <section className="admin-card delivery-schedule-overview">
+            <div className="admin-toolbar">
+              <div>
+                <h2>Delivery booking overview</h2>
+                <p className="admin-help-text">Confirmed bookings reserve capacity when the order is placed. Conflicts show slots where recorded bookings exceed the configured capacity, or where manual changes bypassed the normal checkout checks.</p>
+              </div>
+              <div className="schedule-overview-controls">
+                <label>Filter date<input type="date" value={scheduleDate} onChange={(event) => setScheduleDate(event.target.value)} /></label>
+                {scheduleDate && <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setScheduleDate('')}>Show upcoming</button>}
+                <button type="button" className="admin-btn admin-btn-secondary" disabled={scheduleLoading} onClick={() => loadSchedule(scheduleDate)}>Refresh</button>
+              </div>
+            </div>
+            {scheduleLoading ? <div className="admin-skeleton" style={{ height: 160 }} /> : (
+              <>
+                {schedule.conflicts.length > 0 ? (
+                  <div className="schedule-overview-grid" role="alert">
+                    <h3>Capacity conflicts</h3>
+                    {schedule.conflicts.map((conflict) => (
+                      <div className="schedule-overview-row schedule-conflict-row" key={`${conflict.deliveryDate}-${conflict.timeSlotId}`}>
+                        <strong>{conflict.deliveryDate} · {conflict.timeSlotName}</strong>
+                        <span>Booked {conflict.bookedUnits} capacity units against a limit of {conflict.capacity} (over by {conflict.overBy}).</span>
+                        <span>Review {conflict.bookingIds.length} booking(s) before changing this slot.</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="admin-help-text">No capacity conflicts in this view.</p>}
+
+                <div className="admin-toolbar">
+                  <h3>Slot load</h3>
+                  <span className="admin-help-text">{schedule.totalBookings} booking(s) · {schedule.totalCapacityUnits} capacity unit(s) reserved</span>
+                </div>
+                {slotUsageRows.length === 0 ? <div className="admin-empty">No confirmed delivery bookings for this view.</div> : (
+                  <div className="schedule-overview-grid">
+                    {slotUsageRows.map((row) => {
+                      const capacity = row.timeSlot?.capacity || 0;
+                      const over = capacity > 0 && row.usedUnits > capacity;
+                      return (
+                        <div className={`schedule-overview-row ${over ? 'schedule-conflict-row' : ''}`} key={row.key}>
+                          <strong>{row.deliveryDate} · {row.timeSlot?.name || 'Time slot'}{row.timeSlot ? ` (${timeFromMinute(row.timeSlot.startMinute)}–${timeFromMinute(row.timeSlot.endMinute % 1440)})` : ''}</strong>
+                          <span>{row.usedUnits} of {capacity || '—'} capacity units used by {row.bookings} booking(s).{over ? ' Over capacity.' : ''}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <h3>Bookings</h3>
+                {schedule.bookings.length === 0 ? <div className="admin-empty">No confirmed bookings.</div> : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead><tr><th>Date</th><th>Time slot</th><th>Zone</th><th>Order</th><th>Recipient</th><th>Delivery address</th><th>Units</th></tr></thead>
+                      <tbody>{schedule.bookings.map((booking) => (
+                        <tr key={booking.id}>
+                          <td>{booking.deliveryDate}</td>
+                          <td>{booking.timeSlot?.name || 'Slot'}{booking.timeSlot ? <div className="admin-help-text">{timeFromMinute(booking.timeSlot.startMinute)}–{timeFromMinute(booking.timeSlot.endMinute % 1440)}</div> : null}</td>
+                          <td>{booking.zone?.name || '—'}<div className="admin-help-text">{booking.zone?.timeZone || ''}</div></td>
+                          <td>{booking.order?.id ? <Link className="admin-store-link" to={`/admin/orders/${booking.order.id}`}>{String(booking.order.id).slice(0, 8)}…</Link> : '—'}<div className="admin-help-text">{booking.order?.orderStatus || ''}</div></td>
+                          <td>{booking.order?.deliveryName || '—'}<div className="admin-help-text">{booking.order?.deliveryPhone || ''}</div></td>
+                          <td>{booking.order?.deliveryAddress || '—'}</td>
+                          <td>{booking.capacityUnits}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
           </section>
         </div>
       )}

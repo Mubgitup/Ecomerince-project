@@ -177,12 +177,12 @@ export async function runEnterpriseMigration() {
   // Product variants remain optional so existing catalog rows and carts keep working.
   await ensureColumn('CartItems', 'variantId', 'CHAR(36) NULL');
   await ensureColumn('CartItems', 'variantKey', "VARCHAR(80) NOT NULL DEFAULT 'legacy'");
-  await dropLegacyCartUniqueIndex();
   if (!(await indexExists('CartItems', 'idx_cart_items_cart_product_variant'))) {
     await sequelize.query(
       'CREATE UNIQUE INDEX idx_cart_items_cart_product_variant ON CartItems (cartId, productId, variantKey)'
     );
   }
+  await dropLegacyCartUniqueIndex();
 
   await ensureColumn('InventoryMovements', 'variantId', 'CHAR(36) NULL');
   await ensureColumn('OrderItems', 'variantId', 'CHAR(36) NULL');

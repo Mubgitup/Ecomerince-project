@@ -93,7 +93,7 @@ export function ProductDetailPage() {
     setNotifyFeedback('');
     try {
       await createStockNotificationSubscription(product.id, selectedVariant?.id || null);
-      setNotifyFeedback('You will receive an in-app notification when this item is back in stock.');
+      setNotifyFeedback('You will receive an in-app notification and an email when this item is back in stock. Email delivery depends on the store’s configured mail provider.');
     } catch (err) {
       setNotifyFeedback(getErrorMessage(err, 'Could not save your restock request.'));
     } finally {
@@ -137,7 +137,7 @@ export function ProductDetailPage() {
                     <span className="product-detail-category">{product.category.name}</span>
                   )}
                   {product.brand && (
-                    <span className="product-detail-category" style={{ background: '#f1f5f9', color: '#334155' }}>
+                    <span className="product-detail-category product-brand-pill">
                       Brand: {product.brand}
                     </span>
                   )}
@@ -203,7 +203,7 @@ export function ProductDetailPage() {
                     <span className="stock-pill stock-out">
                       {canBackorder ? 'Available on Backorder' : 'Out of Stock'}
                     </span>
-                  ) : stock <= (product.lowStockThreshold || 10) ? (
+                  ) : stock <= (selectedVariant?.lowStockThreshold ?? product.lowStockThreshold ?? 10) ? (
                     <span className="stock-pill stock-low">Low Stock ({stock} left)</span>
                   ) : (
                     <span className="stock-pill stock-in">In Stock ({stock} available)</span>
@@ -278,13 +278,12 @@ export function ProductDetailPage() {
                     <Link
                       key={rel.id}
                       to={`/products/${rel.id}`}
+                      className="related-product-card"
                       style={{
-                        border: '1px solid rgb(235, 235, 235)',
                         borderRadius: '8px',
                         padding: '14px',
                         textDecoration: 'none',
-                        color: 'inherit',
-                        background: '#ffffff'
+                        color: 'inherit'
                       }}
                     >
                       <div style={{ height: '130px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>

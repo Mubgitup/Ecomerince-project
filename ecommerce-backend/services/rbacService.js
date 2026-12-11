@@ -1,4 +1,5 @@
 import {
+  ActivityLog,
   Role,
   Permission,
   RolePermission,
@@ -8,6 +9,7 @@ import {
   ROLE_DEFINITIONS,
   PERMISSION_DEFINITIONS,
   DEFAULT_ROLE_PERMISSIONS,
+  ROLE_PERMISSION_BACKFILLS,
   normalizeRoleSlug
 } from '../config/rbac.js';
 
@@ -82,6 +84,32 @@ export async function ensureRbacSeeded() {
         }
       }
     }
+  }
+
+  for (const backfill of ROLE_PERMISSION_BACKFILLS) {
+    const alreadyApplied = await ActivityLog.findOne({
+      where: { action: backfill.action, entityType: 'RoleBackfill' },
+      attributes: ['id']
+    });
+    if (alreadyApplied) continue;
+    const permission = permByCode.get(backfill.permissionCode);
+    if (!permission) continue;
+    const grantedRoles = [];
+    for (const slug of backfill.roleSlugs) {
+      const role = roleBySlug.get(slug);
+      if (!role) continue;
+      const [, created] = await RolePermission.findOrCreate({
+        where: { roleId: role.id, permissionId: permission.id },
+        defaults: { roleId: role.id, permissionId: permission.id }
+      });
+      if (created) grantedRoles.push(slug);
+    }
+    await ActivityLog.create({
+      action: backfill.action,
+      entityType: 'RoleBackfill',
+      entityId: permission.id,
+      newValues: { permissionCode: backfill.permissionCode, roles: grantedRoles }
+    });
   }
 
   for (const setting of DEFAULT_BUSINESS_SETTINGS) {

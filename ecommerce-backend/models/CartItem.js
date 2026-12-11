@@ -45,6 +45,7 @@ export const CartItem = sequelize.define('CartItem', {
 }, {
   indexes: [
     {
+      name: 'idx_cart_items_cart_product_variant',
       unique: true,
       fields: ['cartId', 'productId', 'variantKey']
     }

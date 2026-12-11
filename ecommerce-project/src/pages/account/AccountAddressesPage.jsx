@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Header } from '../../component/header.jsx';
+import { AddressFormFields, emptyAddressDraft } from '../../component/AddressFormFields.jsx';
 import {
   createCustomerAddress,
   deleteCustomerAddress,
@@ -10,21 +11,9 @@ import {
   updateCustomerAddress
 } from '../../api.js';
 
-const emptyAddress = {
-  label: 'Home', recipientName: '', phone: '', country: '', region: '', city: '',
-  area: '', street: '', building: '', houseNumber: '', landmark: '', deliveryInstructions: ''
-};
-
-const fields = [
-  ['label', 'Address label'], ['recipientName', 'Recipient name'], ['phone', 'Phone'],
-  ['country', 'Country'], ['region', 'Region / state'], ['city', 'City'], ['area', 'Area / district'],
-  ['street', 'Street'], ['building', 'Building'], ['houseNumber', 'House / unit number'],
-  ['landmark', 'Landmark'], ['deliveryInstructions', 'Delivery instructions']
-];
-
 export function AccountAddressesPage() {
   const [addresses, setAddresses] = useState([]);
-  const [draft, setDraft] = useState(emptyAddress);
+  const [draft, setDraft] = useState(emptyAddressDraft);
   const [editingId, setEditingId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -48,13 +37,18 @@ export function AccountAddressesPage() {
 
   function startEdit(address) {
     setEditingId(address.id);
-    setDraft(Object.fromEntries(fields.map(([key]) => [key, address[key] || ''])));
+    setDraft({
+      ...emptyAddressDraft,
+      ...address,
+      latitude: address.latitude ?? '',
+      longitude: address.longitude ?? ''
+    });
     setNotice('');
   }
 
   function resetForm() {
     setEditingId('');
-    setDraft(emptyAddress);
+    setDraft({ ...emptyAddressDraft });
   }
 
   async function saveAddress(event) {
@@ -117,6 +111,9 @@ export function AccountAddressesPage() {
                 <p>{address.recipientName} · {address.phone}</p>
                 <p>{[address.street, address.houseNumber, address.building, address.area, address.city, address.region, address.country].filter(Boolean).join(', ')}</p>
                 <p>{address.zone?.name ? `Delivery zone: ${address.zone.name}` : 'Delivery zone will be checked at checkout.'}</p>
+                {address.latitude != null && address.longitude != null && (
+                  <p className="address-geo-help">Coordinates: {Number(address.latitude).toFixed(5)}, {Number(address.longitude).toFixed(5)}</p>
+                )}
                 <div className="account-actions-row">
                   {!address.isDefault && <button className="button-secondary" type="button" onClick={() => makeDefault(address)}>Set default</button>}
                   <button className="button-secondary" type="button" onClick={() => startEdit(address)}>Edit</button>
@@ -128,16 +125,7 @@ export function AccountAddressesPage() {
           <section className="account-card" aria-labelledby="address-form-title">
             <h2 id="address-form-title">{editingId ? 'Edit address' : 'Add an address'}</h2>
             <form onSubmit={saveAddress} className="saved-address-form">
-              {fields.map(([key, label]) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    value={draft[key]}
-                    required={['recipientName', 'phone', 'country', 'city', 'street'].includes(key)}
-                    onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
-                  />
-                </label>
-              ))}
+              <AddressFormFields draft={draft} setDraft={setDraft} disabled={saving} />
               <div className="account-actions-row">
                 <button type="submit" className="button-primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save address'}</button>
                 {editingId && <button type="button" className="button-secondary" onClick={resetForm}>Cancel</button>}

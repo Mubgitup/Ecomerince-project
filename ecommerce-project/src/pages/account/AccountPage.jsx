@@ -92,6 +92,16 @@ export function AccountPage() {
 
           <div className="account-card">
             <div>
+              <h3>Back-in-Stock Notifications</h3>
+              <p>Review your restock requests and the in-app and email notification history.</p>
+            </div>
+            <Link to="/account/stock-notifications" className="button-secondary account-btn-link">
+              View Restock Requests
+            </Link>
+          </div>
+
+          <div className="account-card">
+            <div>
               <h3>Password &amp; Security</h3>
               <p>
                 Keep your account safe by updating your password regularly.

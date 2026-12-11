@@ -13,9 +13,11 @@ const websiteDir = path.resolve(__dirname, '../images/website');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
+
 if (!fs.existsSync(evidenceDir)) {
   fs.mkdirSync(evidenceDir, { recursive: true });
 }
+
 if (!fs.existsSync(websiteDir)) {
   fs.mkdirSync(websiteDir, { recursive: true });
 }

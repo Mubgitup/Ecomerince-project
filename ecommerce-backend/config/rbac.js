@@ -263,6 +263,17 @@ export const DEFAULT_ROLE_PERMISSIONS = {
   customer: []
 };
 
+// One-time additions for permissions introduced after a role was first seeded.
+// Activity logs act as the idempotency marker so custom role edits are not
+// continuously overwritten on every server start.
+export const ROLE_PERMISSION_BACKFILLS = [
+  {
+    action: 'RBAC_BACKFILL_INVENTORY_NOTIFICATIONS',
+    permissionCode: 'inventory.notifications.manage',
+    roleSlugs: ['store_manager', 'inventory_staff']
+  }
+];
+
 export function isStaffRole(role) {
   return Boolean(role && role !== 'customer');
 }

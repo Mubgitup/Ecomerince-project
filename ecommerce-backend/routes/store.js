@@ -8,10 +8,11 @@ import {
   saveProductAttribute,
   updateProductVariant
 } from '../controllers/productCatalogController.js';
-import { adjustProductVariantInventory, cancelManagedStockSubscription, listStockNotificationManagement, getBackInStockHistory } from '../controllers/stockNotificationController.js';
+import { adjustProductVariantInventory, cancelManagedStockSubscription, listStockNotificationManagement, getBackInStockHistory, retryStockNotificationDelivery } from '../controllers/stockNotificationController.js';
 import { uploadProductImage, validateUploadedImage } from '../middleware/upload.js';
 import {
   listStoreProducts,
+  getStoreProduct,
   getStoreProductHistory,
   createStoreProduct,
   updateStoreProduct,
@@ -55,8 +56,10 @@ router.put('/variants/:variantId/inventory', requirePermission('inventory.adjust
 router.get('/stock-notifications', requirePermission('inventory.notifications.manage'), listStockNotificationManagement);
 router.delete('/stock-notifications/:subscriptionId', requirePermission('inventory.notifications.manage'), cancelManagedStockSubscription);
 router.get('/stock-notifications/history', requirePermission('inventory.notifications.manage'), getBackInStockHistory);
+router.post('/stock-notifications/deliveries/:deliveryId/retry', requirePermission('inventory.notifications.manage'), retryStockNotificationDelivery);
 
 router.get('/products', requirePermission('products.read', 'inventory.read'), listStoreProducts);
+router.get('/products/:id', requirePermission('products.read', 'inventory.read'), getStoreProduct);
 router.get('/products/:id/history', requirePermission('products.read', 'inventory.read'), getStoreProductHistory);
 router.post('/products', requirePermission('products.write'), handleUpload, createStoreProduct);
 router.put('/products/:id', requirePermission('products.write'), handleUpload, updateStoreProduct);

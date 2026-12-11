@@ -8,6 +8,7 @@ import {
   StockNotificationSubscription
 } from '../models/index.js';
 import { Op } from 'sequelize';
+import { processPendingStockNotificationEmails } from './stockNotificationService.js';
 
 export function computeAvailabilityStatus(product) {
   if (!product.isActive) {
@@ -102,6 +103,7 @@ export async function publishBackInStock({ product, variant, movement, previousS
         ? [{ variantId: variant.id }, { variantId: null, subscriptionKey: 'product' }]
         : [{ variantId: null, subscriptionKey: 'product' }]
     },
+    order: [['createdAt', 'ASC']],
     transaction,
     ...(transaction ? { lock: transaction.LOCK.UPDATE } : {})
   });
@@ -123,7 +125,27 @@ export async function publishBackInStock({ product, variant, movement, previousS
       attempts: 1,
       sentAt: new Date()
     }, { transaction });
+    // Email is recorded as pending inside the inventory transaction. It is sent
+    // after commit so a slow/unconfigured mail provider cannot hold stock locks.
+    await StockNotificationDelivery.create({
+      eventId: event.id,
+      subscriptionId: subscription.id,
+      channel: 'email',
+      status: 'pending',
+      attempts: 0
+    }, { transaction });
     await subscription.update({ status: 'notified', notifiedAt: new Date() }, { transaction });
+  }
+
+  const processEmails = () => {
+    processPendingStockNotificationEmails(event.id).catch((err) => {
+      console.error(`[Restock Email] Event ${event.id}:`, err.message);
+    });
+  };
+  if (transaction && typeof transaction.afterCommit === 'function') {
+    transaction.afterCommit(processEmails);
+  } else if (subscriptions.length > 0) {
+    processEmails();
   }
   return event;
 }

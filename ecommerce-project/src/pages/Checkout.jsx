@@ -5,6 +5,7 @@ import './checkout.css';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import {
+  createCustomerAddress,
   createOrder,
   getCustomerAddresses,
   getCustomerDeliverySchedule,
@@ -13,6 +14,7 @@ import {
   getPaymentSummary
 } from '../api.js';
 import { ThemeToggle } from '../component/ThemeToggle.jsx';
+import { AddressFormFields, emptyAddressDraft } from '../component/AddressFormFields.jsx';
 
 function formatPrice(priceCents) {
   return `$${(priceCents / 100).toFixed(2)}`;
@@ -44,6 +46,10 @@ export function Checkout() {
   const [deliveryOptions, setDeliveryOptions] = useState([]);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [addressDraft, setAddressDraft] = useState(emptyAddressDraft);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressNotice, setAddressNotice] = useState('');
   const [deliveryDate, setDeliveryDate] = useState(localDateString());
   const [deliverySchedule, setDeliverySchedule] = useState(null);
   const [selectedTimeSlotId, setSelectedTimeSlotId] = useState('');
@@ -80,6 +86,7 @@ export function Checkout() {
       if (ignore) return;
       const list = Array.isArray(data) ? data : [];
       setAddresses(list);
+      if (list.length === 0) setShowAddressForm(true);
       const preferred = list.find((address) => address.isDefault) || list[0];
       if (preferred) {
         setSelectedAddressId((current) => current || preferred.id);
@@ -177,6 +184,30 @@ export function Checkout() {
   async function handleDeleteItem(cartItem) {
     setError('');
     await deleteCartItem(cartItem.productId, cartItem.variantId || null);
+  }
+
+  async function handleSaveAddress(event) {
+    event.preventDefault();
+    if (savingAddress) return;
+    setSavingAddress(true);
+    setError('');
+    setAddressNotice('');
+    try {
+      const created = await createCustomerAddress(addressDraft);
+      const list = await getCustomerAddresses();
+      setAddresses(Array.isArray(list) ? list : []);
+      setSelectedAddressId(created.id);
+      setDeliveryName(created.recipientName || '');
+      setDeliveryPhone(created.phone || '');
+      setDeliveryAddress(formatAddress(created));
+      setAddressDraft({ ...emptyAddressDraft });
+      setShowAddressForm(false);
+      setAddressNotice('Delivery address saved and selected for this order.');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not save this delivery address.'));
+    } finally {
+      setSavingAddress(false);
+    }
   }
 
   async function handlePlaceOrder() {
@@ -426,14 +457,53 @@ export function Checkout() {
                             {addresses.map((address) => <option key={address.id} value={address.id}>{address.label} — {formatAddress(address)}</option>)}
                           </select>
                           {selectedAddress && <div className="checkout-address-summary">Delivering to {selectedAddress.recipientName}: {formatAddress(selectedAddress)}</div>}
-                          <Link to="/account/addresses" className="link-primary">Manage saved addresses</Link>
+                          <div className="checkout-address-actions">
+                            <button type="button" className="button-secondary" onClick={() => { setShowAddressForm(true); setAddressNotice(''); }}>
+                              Add a new delivery address
+                            </button>
+                            <Link to="/account/addresses" className="link-primary">Manage saved addresses</Link>
+                          </div>
                         </>
                       ) : (
                         <>
-                          <label htmlFor="chk-address">Delivery Address</label>
-                          <input id="chk-address" type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Street address, city, postal code" />
-                          {deliverySchedule?.supported && <p className="checkout-field-help">Save a delivery location before selecting a scheduled time. <Link to="/account/addresses">Manage addresses</Link></p>}
+                          {!deliverySchedule?.supported && (
+                            <>
+                              <label htmlFor="chk-address">Delivery Address</label>
+                              <input id="chk-address" type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Street address, city, postal code" />
+                            </>
+                          )}
+                          {deliverySchedule?.supported && <p className="checkout-field-help">Add a saved delivery address to see available delivery dates and times for that destination.</p>}
+                          {!showAddressForm && (
+                            <button type="button" className="button-secondary" onClick={() => { setShowAddressForm(true); setAddressNotice(''); }}>
+                              Add a new delivery address
+                            </button>
+                          )}
                         </>
+                      )}
+                      {addressNotice && <p className="checkout-field-help" role="status">{addressNotice}</p>}
+                      {showAddressForm && isAuthenticated && (
+                        <form className="checkout-new-address" onSubmit={handleSaveAddress}>
+                          <div className="checkout-new-address-title">New delivery address</div>
+                          <AddressFormFields
+                            draft={addressDraft}
+                            setDraft={setAddressDraft}
+                            compact
+                            disabled={savingAddress}
+                          />
+                          <div className="checkout-address-actions">
+                            <button type="submit" className="button-primary" disabled={savingAddress}>
+                              {savingAddress ? 'Saving…' : 'Save address'}
+                            </button>
+                            <button
+                              type="button"
+                              className="button-secondary"
+                              disabled={savingAddress}
+                              onClick={() => { setShowAddressForm(false); setAddressDraft({ ...emptyAddressDraft }); }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
                       )}
                     </div>
                     {deliverySchedule?.supported && addresses.length > 0 && (
@@ -452,6 +522,15 @@ export function Checkout() {
                           </select>
                         ) : <p role="alert">{deliverySchedule.error || 'This address is outside current delivery zones.'}</p>}
                         {selectedScheduleSlot && <p className="checkout-field-help">Delivery to {deliverySchedule.zone?.name}. The backend checked preparation requirements and slot capacity.</p>}
+                        {deliverySchedule.schedulingConflicts?.length > 0 && (
+                          <div className="checkout-conflict" role="alert">
+                            <strong>Delivery restriction for this date</strong>
+                            <ul>
+                              {deliverySchedule.schedulingConflicts.map((conflict) => <li key={conflict.productId}>{conflict.reason}</li>)}
+                            </ul>
+                            <p>Choose another date that matches every item in your cart. The store does not split this cart into separate deliveries automatically.</p>
+                          </div>
+                        )}
                         {deliverySchedule.productRequirements?.some((item) => item.serviceMethod) && <ul className="checkout-field-help">{deliverySchedule.productRequirements.filter((item) => item.serviceMethod).map((item) => <li key={item.productId}>{item.name}: {item.serviceMethod}</li>)}</ul>}
                       </div>
                     )}

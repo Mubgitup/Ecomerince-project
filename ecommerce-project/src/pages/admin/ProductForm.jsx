@@ -4,7 +4,7 @@ import { AdminLayout } from './AdminLayout.jsx';
 import { StoreSubNav } from './AdminSubNav.jsx';
 import {
   getAdminCategories,
-  getAdminProducts,
+  getAdminProduct,
   createAdminProduct,
   updateAdminProduct,
   getErrorMessage
@@ -17,6 +17,7 @@ export function ProductForm() {
   const navigate = useNavigate();
   const { isSuperAdmin, hasAnyPermission } = useAuth();
   const canEditPriceDirectly = !isEditing || isSuperAdmin || hasAnyPermission('prices.approve', 'prices.override');
+  const canAdjustInventory = isSuperAdmin || hasAnyPermission('inventory.adjust');
 
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState('');
@@ -43,13 +44,8 @@ export function ProductForm() {
 
     if (isEditing) {
       setLoading(true);
-      getAdminProducts({ limit: 100 })
-        .then((res) => {
-          const found = (res.products || []).find((p) => p.id === id);
-          if (!found) {
-            setError('Product not found.');
-            return;
-          }
+      getAdminProduct(id)
+        .then((found) => {
           setName(found.name || '');
           setBrand(found.brand || '');
           setDescription(found.description || '');
@@ -139,7 +135,9 @@ export function ProductForm() {
         formData.append('priceCents', String(priceCents));
         formData.append('discountPriceCents', parsedDisc === null ? '' : String(Math.round(parsedDisc * 100)));
       }
-      formData.append('stockQuantity', String(parsedStock));
+      if (canAdjustInventory) {
+        formData.append('stockQuantity', String(parsedStock));
+      }
       formData.append('lowStockThreshold', String(parsedThreshold));
       formData.append('availabilityStatus', availabilityStatus);
       if (isSuperAdmin) {
@@ -247,7 +245,8 @@ export function ProductForm() {
 
               <div className="form-field">
                 <label className="form-label" htmlFor="pf-stock">Stock Quantity</label>
-                <input id="pf-stock" className="form-input" type="number" min="0" step="1" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} required />
+                <input id="pf-stock" className="form-input" type="number" min="0" step="1" value={stockQuantity} onChange={(e) => setStockQuantity(e.target.value)} required disabled={!canAdjustInventory} />
+                {!canAdjustInventory && <p className="admin-help-text">Stock changes require inventory adjustment permission. Use Inventory Management.</p>}
               </div>
 
               <div className="form-field">

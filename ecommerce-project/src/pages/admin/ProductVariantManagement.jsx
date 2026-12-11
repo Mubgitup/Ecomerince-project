@@ -22,9 +22,10 @@ function attributesLabel(variant) {
 
 export function ProductVariantManagement() {
   const { id: productId } = useParams();
-  const { hasAnyPermission } = useAuth();
+  const { hasAnyPermission, isSuperAdmin, role } = useAuth();
   const canWrite = hasAnyPermission('products.write');
   const canAdjust = hasAnyPermission('inventory.adjust');
+  const canManagePrice = isSuperAdmin || role === 'store_manager' || hasAnyPermission('prices.approve', 'prices.override');
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState(initialDraft);
   const [rowDrafts, setRowDrafts] = useState({});
@@ -155,11 +156,11 @@ export function ProductVariantManagement() {
             {data.variants.length === 0 ? <div className="admin-empty">No variations have been configured.</div> : <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>SKU &amp; attributes</th><th>Price</th><th>Discount</th><th>Stock</th><th>Threshold</th><th>Actions</th></tr></thead><tbody>
               {data.variants.map((variant) => <tr key={variant.id}>
                 <td><strong>{variant.sku}</strong><div className="admin-help-text">{attributesLabel(variant)}</div></td>
-                <td><input aria-label={`Price for ${variant.sku}`} type="number" min="0" step="0.01" value={rowDrafts[variant.id]?.price ?? ''} onChange={(e) => patchRow(variant.id, 'price', e.target.value)} /></td>
-                <td><input aria-label={`Discount price for ${variant.sku}`} type="number" min="0" step="0.01" value={rowDrafts[variant.id]?.discountPrice ?? ''} onChange={(e) => patchRow(variant.id, 'discountPrice', e.target.value)} /></td>
+                <td><input aria-label={`Price for ${variant.sku}`} type="number" min="0" step="0.01" disabled={!canManagePrice} value={rowDrafts[variant.id]?.price ?? ''} onChange={(e) => patchRow(variant.id, 'price', e.target.value)} /></td>
+                <td><input aria-label={`Discount price for ${variant.sku}`} type="number" min="0" step="0.01" disabled={!canManagePrice} value={rowDrafts[variant.id]?.discountPrice ?? ''} onChange={(e) => patchRow(variant.id, 'discountPrice', e.target.value)} /></td>
                 <td>{canAdjust ? <input aria-label={`Stock for ${variant.sku}`} type="number" min="0" step="1" value={rowDrafts[variant.id]?.stockQuantity ?? ''} onChange={(e) => patchRow(variant.id, 'stockQuantity', e.target.value)} /> : `${variant.stockQuantity} (${variant.availabilityStatus})`}</td>
                 <td>{canAdjust ? <input aria-label={`Low stock threshold for ${variant.sku}`} type="number" min="0" step="1" value={rowDrafts[variant.id]?.lowStockThreshold ?? ''} onChange={(e) => patchRow(variant.id, 'lowStockThreshold', e.target.value)} /> : variant.lowStockThreshold}</td>
-                <td className="variant-actions">{canWrite && <button className="admin-btn admin-btn-secondary" disabled={saving} onClick={() => savePrice(variant)}>Save price</button>}{canAdjust && <button className="admin-btn admin-btn-primary" disabled={saving} onClick={() => saveStock(variant)}>Save stock</button>}</td>
+                <td className="variant-actions">{canWrite && canManagePrice && <button className="admin-btn admin-btn-secondary" disabled={saving} onClick={() => savePrice(variant)}>Save price</button>}{canAdjust && <button className="admin-btn admin-btn-primary" disabled={saving} onClick={() => saveStock(variant)}>Save stock</button>}</td>
               </tr>)}
             </tbody></table></div>}
           </section>

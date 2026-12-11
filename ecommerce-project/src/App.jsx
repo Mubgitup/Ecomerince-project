@@ -21,6 +21,7 @@ import { ProfilePage } from './pages/account/ProfilePage';
 import { ChangePasswordPage } from './pages/account/ChangePasswordPage';
 import { NotificationsPage } from './pages/account/NotificationsPage';
 import { AccountAddressesPage } from './pages/account/AccountAddressesPage.jsx';
+import { AccountStockNotificationsPage } from './pages/account/AccountStockNotificationsPage.jsx';
 
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -78,6 +79,7 @@ function App() {
           <Route path="/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
           <Route path="/account/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/account/addresses" element={<ProtectedRoute><AccountAddressesPage /></ProtectedRoute>} />
+          <Route path="/account/stock-notifications" element={<ProtectedRoute><AccountStockNotificationsPage /></ProtectedRoute>} />
           <Route path="/account/change-password" element={<ProtectedRoute><ChangePasswordPage /></ProtectedRoute>} />
 
           {/* Multi-Role Operations & Management Portal */}

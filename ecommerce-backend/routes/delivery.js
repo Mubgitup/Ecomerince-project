@@ -19,6 +19,7 @@ import {
   deleteDeliveryConfigurationRecord,
   getCustomerDeliverySchedule,
   getDeliveryConfiguration,
+  getDeliveryScheduleOverview,
   saveDeliveryBlackout,
   saveDeliveryProductRule,
   saveDeliveryTimeSlot,
@@ -28,6 +29,7 @@ import {
 const router = express.Router();
 
 router.get('/schedule', requireAuth, getCustomerDeliverySchedule);
+router.get('/schedule/overview', requirePermission('delivery.configure', 'delivery.assign'), getDeliveryScheduleOverview);
 router.get('/configuration', requirePermission('delivery.configure'), getDeliveryConfiguration);
 router.post('/configuration/zones', requirePermission('delivery.configure'), saveDeliveryZone);
 router.put('/configuration/zones/:id', requirePermission('delivery.configure'), saveDeliveryZone);
